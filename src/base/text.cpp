@@ -10058,13 +10058,58 @@ static MarkdownExtensions CopyParserExtensions(Arena* a,
     return copy;
 }
 
-// ParsedContent::parses_whole: whether text appended to this document has to
-// be parsed together with all of it rather than from its last block. A
-// footnote's references reach the whole source, and so does a link
+// ParsedContent::parses_whole: whether a change can affect blocks before the
+// tail. A footnote's references reach the whole source, and so does a link
 // definition: `[text][id]` is a link only when parsed with the definition of
-// `id`, wherever that is.
+// `id`, wherever that is. An independent paragraph can still be parsed on
+// its own; see IndependentLinkTail.
 static bool ParsesWhole(const MdNode* doc) {
     return doc && (doc->footnotes || doc->definesLink);
+}
+
+static bool EndsWithBlankLine(Str s) {
+    int n = len(s);
+    if (n >= 4 && s.s[n - 4] == '\r' && s.s[n - 3] == '\n' &&
+        s.s[n - 2] == '\r' && s.s[n - 1] == '\n') {
+        return true;
+    }
+    return n >= 2 && s.s[n - 2] == '\n' && s.s[n - 1] == '\n';
+}
+
+static bool HasRefOrHtml(Str s) {
+    for (int i = 0; i < len(s); i++) {
+        if (s.s[i] == '[' || s.s[i] == '<') {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ParsedContent::independent_link_tail. A reference needs an opening
+// bracket. When the last paragraph and the appended text have none, earlier
+// definitions cannot turn anything there into a reference.
+static bool IndependentLinkTail(const MdNode* doc, Str source, Str pending,
+                                const MarkdownExtensions* extensions) {
+    if (!doc || doc->footnotes || (extensions && extensions->revision != 0)) {
+        return false;
+    }
+    const MdNode* last = doc->last;
+    const MdNode* previous = nullptr;
+    for (const MdNode* c = doc->first; c && c != last; c = c->next) {
+        previous = c;
+    }
+    if (!last || last->kind != MdKind::Paragraph || !previous ||
+        (previous->kind != MdKind::Paragraph &&
+         previous->kind != MdKind::Definition) ||
+        last->blockStart < 0 || last->blockStart > len(source)) {
+        return false;
+    }
+    // Only restart at a top-level blank line. An HTML div may carry
+    // alignment from a previous block into this paragraph.
+    Str prefix(source.s, last->blockStart);
+    Str tail(source.s + last->blockStart, len(source) - last->blockStart);
+    return EndsWithBlankLine(prefix) && !StrContains(prefix, StrL("<")) &&
+           !HasRefOrHtml(tail) && !HasRefOrHtml(pending);
 }
 
 // parse_content: markdown from `from` on with its spans measured in all of
@@ -10115,8 +10160,12 @@ static bool TextViewParseAppend(const TextViewState* s, uint64_t fingerprint,
         return false;
     }
     if (ParsesWhole(p->doc)) {
-        *from = 0;
-        return true;
+        Str pending(s->text.s + len(p->source), len(s->text) - len(p->source));
+        if (!IndependentLinkTail(p->doc, p->source, pending,
+                                 &s->parserExtensions)) {
+            *from = 0;
+            return true;
+        }
     }
     // The last block parses again with the appended text, so a block the
     // new text continues (an unclosed list, a fence) is not split in two.
@@ -10203,7 +10252,12 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
     bool tailOnly =
         append && !wholeAppend && s->fullUpdateRevision <= s->committedRevision;
     if (append && !wholeAppend && p && p->doc) {
-        if (p->doc->last && from < len(p->source)) {
+        // Keep the same layout and selection as a full append when only a
+        // blank line was added after the last paragraph.
+        bool keepLast = p->doc->last && from < len(p->source) &&
+                        p->doc->definesLink && doc && doc->first &&
+                        SameMdBlock(p->doc->last, doc->first);
+        if (p->doc->last && from < len(p->source) && !keepLast) {
             // The last block was parsed again; drop the old one.
             MdNode* prev = nullptr;
             for (MdNode* c = p->doc->first; c && c != p->doc->last;
@@ -10217,7 +10271,9 @@ static void TextViewCommit(TextViewState* s, App* app, Arena* arena,
             }
             p->doc->last = prev;
         }
-        for (MdNode* c = doc ? doc->first : nullptr; c;) {
+        for (MdNode* c = doc ? (keepLast ? doc->first->next : doc->first)
+                             : nullptr;
+             c;) {
             MdNode* next = c->next;
             c->parent = p->doc;
             c->next = nullptr;
@@ -10458,6 +10514,14 @@ TextViewParseJob* TextViewParseNowForTest(TextViewState* s, App* app) {
         CopyParserExtensions(job->parserArena, s->parserExtensions);
     TextViewParseWork(job);
     return job;
+}
+
+bool TextViewIndependentLinkTailForTest(TextViewState* s, Str pending) {
+    if (!s || !s->parsed) {
+        return false;
+    }
+    return IndependentLinkTail(s->parsed->doc, s->parsed->source, pending,
+                               &s->parserExtensions);
 }
 
 void TextViewState::ReconcileRangeHighlights(const MdNode* doc, Str source,

@@ -16,10 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `624128a2f051ba43c87a2c82c9b4c61e78c44244`
-(2026-12-29, docs: Add outline to the Chinese Clipboard page
-(#5298)). The Chinese Clipboard page gained the outline section
-already on the English page. Website docs are not ported.
+Processed through `902c58e9b094d631a946db2b1583cca072974512`
+(2026-12-29, text: Reparse only the tail when it cannot refer to
+earlier links (#5296)). An append after a link definition reparses
+only the last paragraph when that paragraph and the new text have
+no opening bracket or HTML. A streamed append still matches a full
+parse at every character boundary.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

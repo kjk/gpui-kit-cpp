@@ -2142,6 +2142,8 @@ SourceRangeSelection TextHitsSourceRange(const PaintCtx* ctx, int selA,
 // the background parser would, without running the parser, returning the
 // job it would land. Hand it to TextViewState::CommitParsedUpdate.
 TextViewParseJob* TextViewParseNowForTest(TextViewState* s, App* app);
+// state.rs independent_link_tail, for the append test.
+bool TextViewIndependentLinkTailForTest(TextViewState* s, Str pending);
 MdNode* MdParseCachedForTest(Ctx* cx, Arena* frame, Str source,
                              const MarkdownExtensions* extensions);
 

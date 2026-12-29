@@ -11910,6 +11910,106 @@ static void StreamingFootnotesMatchAFullParse() {
     TswClose(&v);
 }
 
+// The next UTF-8 character boundary after `at`, or `len` at the end.
+static int NextChar(const char* s, int at, int n) {
+    if (at >= n) {
+        return n;
+    }
+    at++;
+    while (at < n && ((unsigned char)s[at] & 0xc0) == 0x80) {
+        at++;
+    }
+    return at;
+}
+
+// The appended parse and a full parse of the same source agree.
+static void ExpectSameTextParse(const TswView& left, const TswView& right) {
+    const MdNode* aDoc = left.State()->ParsedDocument();
+    const MdNode* bDoc = right.State()->ParsedDocument();
+    utassert(aDoc && bDoc);
+    utassert(StrEq(left.State()->Source(), right.State()->Source()));
+    if (!aDoc || !bDoc) {
+        return;
+    }
+    utassert(aDoc->definesLink == bDoc->definesLink);
+    utassert((aDoc->footnotes != nullptr) == (bDoc->footnotes != nullptr));
+    utassert(TswBlockCount(left) == TswBlockCount(right));
+    Arena* a = ArenaNew();
+    utassert(StrEq(MdToMarkdown(a, aDoc), MdToMarkdown(a, bDoc)));
+    ArenaDelete(a);
+}
+
+// state.rs append_after_a_definition_matches_a_full_parse_at_each_split.
+static void AppendAfterADefinitionMatchesAFullParseAtEachSplit() {
+    struct Case {
+        const char* prefix;
+        const char* chunk;
+        bool independent;
+    };
+    const Case cases[] = {
+        {"[d]: /a\n\nFirst\n\n\xe7\xac\xac\xe4\xba\x8c\xe6\xae\xb5",
+         " \xe5\xad\x97 **bold**.\n\nNext", true},
+        {"[d]: /a\n\nText", "\n\nNext **paragraph**\n\nMore", true},
+        {"[d]: /a\n\nText", "\n---\n\nBody", true},
+        {"[d]: /a\n\nText", "\n\n~~~rs\nlet x = 0;\n~~~", true},
+        {"[d]: /a\n\nText", " | B\n---|---\nx|y", true},
+        {"[d]: /a\n\n- item\n\nText", " after list", false},
+        {"[^f]: note\n\nText", " in a document with footnotes", false},
+        {"[d]: /a\r\n\r\nText", " with `code`", true},
+        {"[d]: /a\n\nText", "  \n\nmore", true},
+        {"[d]: /a\n\nSee [the", " docs][d]", false},
+        {"[d]: /a\n\nText", " and ![x][d]", false},
+        {"[d]: /a\n\n[d]: /b\n\nText", "\n\nRead [d].", false},
+        {"[a]: /x\n\nSee [b].\n\nTail", "\n\n[b]: /y", false},
+        {"[d]: /a\n\nText", "\n\n[^f]: note\n\n[^f]", false},
+        {"[d]: /a\n\n<div align=\"right\">\n\nText", " more", false},
+    };
+    for (const Case& test : cases) {
+        TswView streamed = TswOpen(test.prefix, TswContainer::Window);
+        int prefixLen = (int)strlen(test.prefix);
+        int n = (int)strlen(test.chunk);
+        int prev = 0;
+        for (int end = NextChar(test.chunk, 0, n); end <= n;
+             end = NextChar(test.chunk, end, n)) {
+            char piece[64];
+            char step[8];
+            char grown[128];
+            utassert(end > prev && end < (int)sizeof(piece) &&
+                     end - prev < (int)sizeof(step) &&
+                     prefixLen + end < (int)sizeof(grown));
+            memcpy(piece, test.chunk, (size_t)end);
+            piece[end] = 0;
+            memcpy(step, test.chunk + prev, (size_t)(end - prev));
+            step[end - prev] = 0;
+            memcpy(grown, test.prefix, (size_t)prefixLen);
+            memcpy(grown + prefixLen, test.chunk, (size_t)end);
+            grown[prefixLen + end] = 0;
+
+            if (end == n) {
+                TswView old = TswOpen(test.prefix, TswContainer::Window);
+                utassert(gpui::TextViewIndependentLinkTailForTest(
+                             old.State(), Str(test.chunk)) == test.independent);
+                TswClose(&old);
+            }
+
+            TswView appended = TswOpen(test.prefix, TswContainer::Window);
+            TswPushStr(appended, piece);
+            TswView full = TswOpen(grown, TswContainer::Window);
+            ExpectSameTextParse(appended, full);
+            TswClose(&appended);
+
+            TswPushStr(streamed, step);
+            ExpectSameTextParse(streamed, full);
+            TswClose(&full);
+            prev = end;
+            if (end == n) {
+                break;
+            }
+        }
+        TswClose(&streamed);
+    }
+}
+
 // state.rs streaming_link_definitions_matches_a_full_parse and
 // parsed_content_keeps_link_definitions.
 static void StreamingLinkDefinitionsMatchAFullParse() {
@@ -13623,6 +13723,7 @@ static void TestTextStateWindow() {
     TextOutsideEveryBlockRevealsItsBlock();
     if (TestMarkdownIsFull()) {
         StreamingFootnotesMatchAFullParse();
+        AppendAfterADefinitionMatchesAFullParseAtEachSplit();
         StreamingLinkDefinitionsMatchAFullParse();
         AppendingFootnotesKeepsTheScrollPosition();
         FootnoteClicksRevealTheirTargetAndReturn();
