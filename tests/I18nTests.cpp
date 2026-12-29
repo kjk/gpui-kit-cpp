@@ -18,6 +18,7 @@ static void TheCatalogueLeadsWithEnglish() {
     utassert(LocaleIndex(StrL("zh-CN")) > 0);
     utassert(LocaleIndex(StrL("fr")) > 0);
     utassert(LocaleIndex(StrL("es")) > 0);
+    utassert(LocaleIndex(StrL("de")) > 0);
     utassert(LocaleIndex(StrL("kl")) == -1);
     utassert(len(LocaleAt(-1)) == 0);
     utassert(len(LocaleAt(LocaleCount())) == 0);
@@ -126,7 +127,7 @@ static void CopyHasAnEntryInEveryComponentLocale() {
     if (!copy) return;
     const char* locales[] = {"en",    "es", "it",    "fr",    "ja",
                              "pt-BR", "ru", "zh-CN", "zh-HK", "zh-TW",
-                             "ar",    "uk", "da",    "ko"};
+                             "ar",    "uk", "da",    "ko",    "de"};
     for (const char* locale : locales) {
         int index = LocaleIndex(Str(locale));
         utassert(index >= 0 && copy->values[index] && *copy->values[index]);

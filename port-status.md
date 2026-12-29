@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `ce6fb7755a3536444d081508a67e26d1907759f2`
-(2026-12-29, list: Select by page with Page Up and Page Down (#5274)).
-Page Up and Page Down now move a focused list by the rows that fit in
-its viewport, including a searchable list and an open select.
+Processed through `6b4fffd12431b86aad55d9aa53447bb26d164d45`
+(2026-12-29, locales: Add German (de) (#5280)).
+The component catalogue now has German for every string, so a `de`
+locale reads the same labels as the other languages.
 The current update target is
 `9e46568b80ced9cec4508a3af8619cc34a0547f0`.
 
