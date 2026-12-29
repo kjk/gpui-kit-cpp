@@ -12185,6 +12185,13 @@ static void AccessibilityYieldToEditor(El* root) {
     if (!to.label.s) {
         to.label = from.label;
     }
+    // The combo box takes over an editor without a role of its own, so the
+    // editor has a node after all, and the node has its text.
+    if (editor->input && !to.value.s &&
+        editor->input->accessibilityValueExposed && !editor->input->masked) {
+        Str text = InputValue(editor->input);
+        to.value = text.s ? text : StrL("");
+    }
     editor->accessibilityDefault = root->accessibilityDefault;
     from = {};
     root->accessibilityDefault = {};

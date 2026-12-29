@@ -363,7 +363,10 @@ static void ApplyEditorAccessibility(El* el, const InputState* state,
     if (state->accessibilityHasExpanded) {
         el->AriaExpanded(state->accessibilityExpanded);
     }
-    if (state->accessibilityValueExposed && !masked) {
+    // Without a role there is no node to hold the text. A combo box takes
+    // the node later and fills the value then.
+    if (state->accessibilityHasRole && state->accessibilityValueExposed &&
+        !masked) {
         el->AriaValue(value.s ? value : StrL(""));
     }
     if (state->disabled) {

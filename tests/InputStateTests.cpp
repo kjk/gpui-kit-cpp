@@ -16006,6 +16006,33 @@ static DecorationEditor DecorationEditorOpen(const char* text, bool wrap) {
     return d;
 }
 
+static bool EditorCapturedAccessibilityText(Window* win, InputState* editor) {
+    for (const AccessibilityNode& node : win->accessibility) {
+        if (node.input == editor && WindowAccessibilityHasText(node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// element.rs a_presentational_editor_captures_no_accessibility_runs.
+// This tree has no a11y_text_cache; a captured run is a collected node that
+// holds the editor's text.
+static void APresentationalEditorCapturesNoAccessibilityRuns() {
+    DecorationEditor d = DecorationEditorOpen("one\ntwo\n", false);
+    const AccessibilityRole* roles[] = {nullptr, nullptr, nullptr};
+    AccessibilityRole multiline = AccessibilityRole::MultilineTextInput;
+    bool hasRuns[] = {false, true, false};
+    roles[1] = &multiline;
+    for (int i = 0; i < 3; i++) {
+        InputSetAccessibility(d.editor, InputAccessibility::New(roles[i]));
+        TestDraw(d.win);
+        utassert(EditorCapturedAccessibilityText(d.win, d.editor) ==
+                 hasRuns[i]);
+    }
+    TestAppFree(d.app);
+}
+
 static Str RepeatedText(Arena* a, const char* unit, int times) {
     StrBuilder sb(a);
     for (int i = 0; i < times; i++) {
@@ -18096,6 +18123,7 @@ static void RunElementWindowTests() {
     EditorTextOriginOffsetFollowsTheLaidOutGutter();
     LineDecorationCollectionsRoundTripInCreationOrder();
     EditorLineBackgroundsCoverTheVisibleRows();
+    APresentationalEditorCapturesNoAccessibilityRuns();
     EditorTextIsClippedToItsSideOfTheGutter();
     EditorRightGutterKeepsTheTextAndHitGeometryOnItsOwnSide();
     EditorDisplayMapVersionFollowsWrappingFoldingAndEdits();

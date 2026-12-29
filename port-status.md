@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `eda6f64695bed46a138fbbe2a0a5acf95b498af0`
-(2026-12-28, shell: Fix the `shell-version` tests at 1.2.0 (#5264)).
-The shell-version tests replace the whole manifest entry, and an empty
-prerelease such as `0.1.0-` is rejected as an invalid version.
+Processed through `0cb7923647c326fe4692cecc2f6e62ce96c57c5a`
+(2026-12-28, input: Skip accessibility text runs for a presentational field (#5137)).
+A field without an accessibility role copies no text and captures no runs,
+unless a combo-box trigger later claims the node and fills the value.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

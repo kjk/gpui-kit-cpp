@@ -1847,6 +1847,48 @@ static void AnEditableTriggerOwnsTheComboBoxSemantics() {
     TestAppFree(app);
 }
 
+// crates/component/tests/combobox_editor_semantics.rs
+// a_presentational_editable_trigger_keeps_its_text.
+struct PresentationalHarness {
+    Entity<component::ComboboxState> state = {};
+    InputState editor;
+
+    static El* Trigger(Ctx* cx, void* data,
+                       const component::ComboboxTriggerContext*) {
+        auto* self = (PresentationalHarness*)data;
+        return component::Input::New(cx, StrL("editor"), &self->editor)
+            ->Role(AccessibilityRole::None)
+            ->IntoEl();
+    }
+
+    static El* Render(PresentationalHarness* self, Ctx* cx) {
+        static const component::SearchableItem items[] = {
+            {StrL("Rust"), StrL("rust")}};
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(component::Combobox::New(cx, StrL("combobox"), self->state)
+                        ->Items(items, 1)
+                        ->RenderTrigger(self, &PresentationalHarness::Trigger)
+                        ->IntoEl());
+    }
+};
+
+static void APresentationalEditableTriggerKeepsItsText() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto view = EntityNew<PresentationalHarness>(app);
+    auto* self = view.Get(app);
+    self->state = component::ComboboxState::New(app);
+    InputSetValue(&self->editor, StrL("typed"));
+    Window* win = TestWindowOpen(app, view, 640, 480);
+    TestDraw(win);
+    const AccessibilityNode* node = nullptr;
+    utassert(CountRole(win, AccessibilityRole::EditableComboBox, &node) == 1);
+    utassert(node && node->info.hasExpanded && !node->info.expanded);
+    utassert(node && StrEq(WindowAccessibilityTextValue(*node), "typed"));
+    TestAppFree(app);
+}
+
 // select.rs outside_triggers: a search field in a popup under the root never
 // takes the root's semantics, whether the popup is deferred or not. Rust
 // changed positioner.rs and select.rs for this without a test.
@@ -2189,6 +2231,7 @@ void TestSelect() {
     TestSuite("select");
     ThePopupClipsItsRows();
     AnEditableTriggerOwnsTheComboBoxSemantics();
+    APresentationalEditableTriggerKeepsItsText();
     ASelectOnlyTriggerKeepsTheRootComboBox();
     APopupEditorKeepsTheRootComboBox();
     TheRootProjectsApplicationOwnedAccessibleState();
