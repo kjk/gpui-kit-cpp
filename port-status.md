@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e0864b58532c93c66a0d6dae08d00f8a688538bc`
-(2026-12-28, menu: Let the keyboard reach the app menu bar (#5239)).
-A lone Alt or F10 gives the app menu bar the keyboard on Windows
-and Linux; arrows move, Enter opens, Escape restores the previous
-focus. macOS and the web leave those keys alone, as the tests still
-take them.
+Processed through `946e73fd03e64d9180e9ea4d1a2b8958b7d497a1`
+(2026-12-28, input: Speed up wrapping long lines containing non-ASCII
+text (#5219)).
+A long wrapped line with non-ASCII text is compared with the shaper
+in pieces, so an edit shapes only the pieces it changes. A tab that
+rounding could move by a whole stop is shaped for that row.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

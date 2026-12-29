@@ -5485,6 +5485,12 @@ struct InputWrapMap {
     // measure_tokens' widths, one per inline token span in document order,
     // and the token revision they were measured at.
     Vec<float> tokenWidths;
+    // char_widths.rs TextChecks: lines and pieces already compared with the
+    // shaper. Kept across edits and width changes; dropped with the font.
+    struct WrapTextChecks* wrapChecks = nullptr;
+    bool wrapTabsMatch = false;
+    // 0 unknown, 1 passed, 2 failed. Covers every printable ASCII and tab line.
+    uint8_t asciiTabsCheck = 0;
     // Coalesced decoration runs in document bytes, kept in step with edits.
     Vec<TextFontRange> fontSpans;
     uint64_t fontSpansDocVersion = 0;

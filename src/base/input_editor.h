@@ -33,6 +33,9 @@ float TabExpandedWidth(Str text, float stop,
 // The tab stop after `x`: the next multiple of `stop` strictly past it (the
 // first stop for anything at or before 0).
 double TabNextStop(double x, float stop);
+// tab_stops.rs certain_tab_stop: the same stop, or false when a start up to
+// `error` away from `x` could end on another one.
+bool TabCertainStop(double x, double error, float stop, double* end);
 
 // One piece of a line as tab stops lay it out: source bytes [start, end),
 // drawn from `left` to `right`. A tab is one byte and reaches the next stop.

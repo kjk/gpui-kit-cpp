@@ -38,6 +38,43 @@ bool InputWrapMonospaceWidthsAgree(float table, float shaped);
 bool InputDetectMonospace(float (*measure)(void* user, Str text), void* user,
                           const int* counts, float* widths, int n);
 bool InputWrapAdditiveCharacter(uint32_t c);
+// char_widths.rs pieces: byte ranges that cover `line`, written as starts
+// and ends. Returns how many there are, or 0 when `cap` is too small.
+int InputWrapPieces(Str line, int* starts, int* ends, int cap);
+// Whether summed widths of `line` match `shaped` the way CharWidths checks
+// a line. `glyphStarts` writes one start per character plus the width.
+bool InputWrapLineSumsMatch(Str line, float tabStop,
+                            float (*shaped)(void* user, Str text),
+                            int (*glyphStarts)(void* user, Str text,
+                                               float* starts, int cap),
+                            void* user);
+// Same check, keeping `map`'s piece results for the next line or edit.
+bool InputWrapLineSumsMatchOn(InputWrapMap* map, Str line, float tabStop,
+                              float (*shaped)(void* user, Str text),
+                              int (*glyphStarts)(void* user, Str text,
+                                                 float* starts, int cap),
+                              void* user);
+void InputWrapMapDropChecks(InputWrapMap* map);
+void InputWrapMapKeepWholeLine(InputWrapMap* map, Str line);
+// Soft-wrap `line` by its sums. Returns the row count, or -1 when the line
+// is not summed. `rowStarts` gets the start of each row. `uncertainTabs`
+// counts slices shaped because a tab could end elsewhere.
+int InputWrapSummedRows(
+    InputWrapMap* map, Str line, float tabStop, float width,
+    WrappingIndent indent, float (*shaped)(void* user, Str text),
+    int (*glyphStarts)(void* user, Str text, float* starts, int cap),
+    void* user, int* rowStarts, int cap, int* uncertainTabs);
+int InputWrapShapedRows(Str line, float width, WrappingIndent indent,
+                        float (*shaped)(void* user, Str text), void* user,
+                        int* rowStarts, int cap);
+// width_in_row of `line[start..end]`. Returns false when the slice is left
+// to the shaper because a tab could end elsewhere.
+bool InputWrapRowSliceWidth(InputWrapMap* map, Str line, float tabStop,
+                            int start, int end, float available,
+                            float (*shaped)(void* user, Str text),
+                            int (*glyphStarts)(void* user, Str text,
+                                               float* starts, int cap),
+                            void* user, float* width);
 
 struct InputInlay {
     int offset = 0;

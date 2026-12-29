@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "e0864b58532c93c66a0d6dae08d00f8a688538bc",
+  sha: "946e73fd03e64d9180e9ea4d1a2b8958b7d497a1",
   date: "2026-12-28",
-  subject: "menu: Let the keyboard reach the app menu bar (#5239)",
+  subject: "input: Speed up wrapping long lines containing non-ASCII text (#5219)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -789,10 +789,14 @@ struct WrapMeasure {
     Vec<WrapBoundary> boundaries;
     WrapMonoFont* mono = nullptr;
     bool checkedMono = false;
-    uint8_t asciiTabsCheck = 0;
     Str numericPrefix;
     float numericPrefixWidth = 0;
     int numericDigits = 0;
+    // Test seams: a synthetic shaper instead of PaintCtx.
+    float (*shapedFn)(void* user, Str text) = nullptr;
+    int (*startsFn)(void* user, Str text, float* starts, int cap) = nullptr;
+    void* shapedUser = nullptr;
+    int uncertainTabs = 0;
 };
 
 // Shape these bytes in the wrap-map font, including trailing spaces.
@@ -863,9 +867,13 @@ static float WrapCharWidthOf(void* user, uint32_t c) {
     int n = Utf8Encode(buf, c);
     float w = 0;
     if (!WrapAdvance(wm, Str(buf, n), &w)) {
-        // Nothing to shape against: an estimate, not kept, so the next
-        // measure with a context replaces it.
-        return m->fontSize * 0.6f;
+        if (wm->shapedFn) {
+            w = wm->shapedFn(wm->shapedUser, Str(buf, n));
+        } else {
+            // Nothing to shape against: an estimate, not kept, so the next
+            // measure with a context replaces it.
+            return m->fontSize * 0.6f;
+        }
     }
     if (c < 128) {
         m->asciiWidths[c] = w;
@@ -976,6 +984,8 @@ static void WidthCacheDrop(InputWrapMap* map) {
     WidthCacheFree(map->widths);
     map->widths = nullptr;
 }
+
+static void WrapChecksDrop(InputWrapMap* map);
 
 static int WidthCacheLookup(WidthCache* cache, Str text, uint32_t hash,
                             int* tomb) {
@@ -1107,6 +1117,9 @@ static float WrapShapedWidth(void* user, Str text) {
     WrapMeasure* wm = (WrapMeasure*)user;
     if (len(text) <= 0) {
         return 0;
+    }
+    if (wm->shapedFn) {
+        return wm->shapedFn(wm->shapedUser, text);
     }
     float cached = 0;
     if (wm->map && WidthCacheGet(wm->map->widths, text, &cached)) {
@@ -1437,6 +1450,226 @@ bool InputWrapAdditiveCharacter(uint32_t c) {
 
 static bool WrapWidthsAgree(double a, double b) {
     return fabs(a - b) <= std::max(0.01, fabs(b) * 1e-5);
+}
+
+// char_widths.rs: a long line is compared with the shaper in pieces, so an
+// edit shapes only the pieces it changes and rounding stays inside the
+// tolerance.
+static constexpr int kWrapMaxCheckedTexts = 1 << 20;
+static constexpr int kWrapMaxWholeLineBytes = 1024;
+static constexpr int kWrapMaxPieceBytes = 384;
+static constexpr int kWrapMinPieceBytes = 128;
+static constexpr uint64_t kWrapPieceChars = 128;
+static constexpr int kWrapTabCheckBytes = 16;
+static constexpr float kWrapLineTolerance = 0.01f;
+static constexpr float kWrapLineToleranceRatio = 1e-5f;
+
+struct WrapTextCheckSlot {
+    uint64_t key = 0;
+    float difference = 0;
+    uint8_t state = 0; // 0 empty, 1 passed, 2 failed
+};
+
+struct WrapTextChecks {
+    Vec<WrapTextCheckSlot> slots;
+    int live = 0;
+};
+
+static void WrapChecksDrop(InputWrapMap* map) {
+    if (!map) {
+        return;
+    }
+    delete map->wrapChecks;
+    map->wrapChecks = nullptr;
+    map->wrapTabsMatch = false;
+    map->asciiTabsCheck = 0;
+}
+
+static uint64_t WrapTextCheckKey(Str text, bool wholeLine) {
+    uint64_t hash = Fnv1a64(kFnv1aBasis64, text.s, (size_t)len(text));
+    hash = Fnv1a64(hash, &wholeLine, 1);
+    return hash ? hash : 1;
+}
+
+static WrapTextCheckSlot* WrapTextCheckFind(WrapTextChecks* checks,
+                                            uint64_t key) {
+    int cap = len(checks->slots);
+    if (cap == 0) {
+        return nullptr;
+    }
+    for (uint64_t at = key;; at++) {
+        WrapTextCheckSlot* slot = &checks
+                                       ->slots[(int)(at & (uint64_t)(cap - 1))];
+        if (slot->state == 0 || slot->key == key) {
+            return slot;
+        }
+    }
+}
+
+static void WrapTextCheckGrow(WrapTextChecks* checks) {
+    int cap = len(checks->slots);
+    Vec<WrapTextCheckSlot> old;
+    for (const WrapTextCheckSlot& slot : checks->slots) {
+        VecAppend(old, slot);
+    }
+    VecClear(checks->slots);
+    int next = cap > 0 ? cap * 2 : 256;
+    VecResize(checks->slots, next);
+    memset(checks->slots.els, 0, sizeof(WrapTextCheckSlot) * (size_t)next);
+    checks->live = 0;
+    for (const WrapTextCheckSlot& slot : old) {
+        if (slot.state) {
+            *WrapTextCheckFind(checks, slot.key) = slot;
+            checks->live++;
+        }
+    }
+}
+
+// Result for `key`: 0 unknown, 1 passed, 2 failed. `difference` is set on a
+// pass.
+static int WrapTextCheckResult(WrapTextChecks* checks, uint64_t key,
+                               float* difference) {
+    if (!checks) {
+        return 0;
+    }
+    WrapTextCheckSlot* slot = WrapTextCheckFind(checks, key);
+    if (!slot || slot->state == 0 || slot->key != key) {
+        return 0;
+    }
+    if (difference) {
+        *difference = slot->difference;
+    }
+    return slot->state;
+}
+
+static void WrapTextCheckRecord(InputWrapMap* map, uint64_t key, bool passed,
+                                float difference) {
+    if (!map) {
+        return;
+    }
+    if (!map->wrapChecks) {
+        map->wrapChecks = new WrapTextChecks;
+    }
+    WrapTextChecks* checks = map->wrapChecks;
+    if (checks->live >= kWrapMaxCheckedTexts) {
+        VecClear(checks->slots);
+        checks->live = 0;
+    }
+    if ((checks->live + 1) * 2 > len(checks->slots)) {
+        WrapTextCheckGrow(checks);
+    }
+    WrapTextCheckSlot* slot = WrapTextCheckFind(checks, key);
+    if (slot->state == 0) {
+        checks->live++;
+    }
+    slot->key = key;
+    slot->difference = difference;
+    slot->state = passed ? 1 : 2;
+}
+
+static bool WrapMatchingDifference(float summed, float actual,
+                                   float* difference) {
+    float d = fabsf(summed - actual);
+    if (d <= std::max(kWrapLineTolerance, actual * kWrapLineToleranceRatio)) {
+        if (difference) {
+            *difference = d;
+        }
+        return true;
+    }
+    return false;
+}
+
+static int WrapFloorChar(Str text, int at) {
+    if (at <= 0) {
+        return 0;
+    }
+    if (at >= len(text)) {
+        return len(text);
+    }
+    while (at > 0 && !Utf8IsCharBoundary(text, at)) {
+        at--;
+    }
+    return at;
+}
+
+// End of the piece of `line` that starts at `start`.
+static int WrapPieceEnd(Str line, int start) {
+    int n = len(line);
+    if (n <= kWrapMaxPieceBytes) {
+        return n;
+    }
+    int rest = n - start;
+    int skip = std::min(kWrapMinPieceBytes - 64, rest);
+    while (skip > 0 && !Utf8IsCharBoundary(line, start + skip)) {
+        skip--;
+    }
+    uint64_t hash = 0;
+    for (int at = start + skip; at < n;) {
+        uint32_t c = 0;
+        int size = Utf8At(line, at, &c);
+        if (size <= 0) {
+            size = 1;
+        }
+        int end = at + size - start;
+        if (end > kWrapMaxPieceBytes) {
+            int cut = at;
+            int tab = -1;
+            for (int i = start; i < cut; i++) {
+                if (line.s[i] == '\t') {
+                    tab = i;
+                }
+            }
+            if (tab >= start + kWrapMinPieceBytes) {
+                return tab + 1;
+            }
+            return cut;
+        }
+        hash = (hash << 4) + (uint64_t)c * 0x9E3779B97F4A7C15ull;
+        if (end >= kWrapMinPieceBytes && (hash >> (64 - 7)) == 0 &&
+            kWrapPieceChars == 128) {
+            int limit = std::min(n, start + kWrapMaxPieceBytes);
+            for (int i = at + size - 1; i < limit; i++) {
+                if (line.s[i] == '\t') {
+                    return i + 1;
+                }
+            }
+            return at + size;
+        }
+        at += size;
+    }
+    return n;
+}
+
+static int WrapPieceOverlap(Str line, int end) {
+    if (end <= 0 || end >= len(line) || line.s[end - 1] == '\t') {
+        return 0;
+    }
+    uint32_t c = 0;
+    int size = Utf8At(line, end, &c);
+    return size > 0 ? size : 1;
+}
+
+int InputWrapPieces(Str line, int* starts, int* ends, int cap) {
+    int n = 0;
+    int start = 0;
+    while (start < len(line)) {
+        int end = WrapPieceEnd(line, start);
+        int pieceEnd = end + WrapPieceOverlap(line, end);
+        if (n < cap) {
+            if (starts) {
+                starts[n] = start;
+            }
+            if (ends) {
+                ends[n] = pieceEnd;
+            }
+        }
+        n++;
+        if (end <= start) {
+            break;
+        }
+        start = end;
+    }
+    return cap > 0 && n > cap ? 0 : n;
 }
 
 // cell_index.rs and long_lines.rs. UTF-8 lines store one byte offset every
@@ -1854,15 +2087,14 @@ struct WrapPrefixLine {
     WrapMeasure* measure;
     Str line;
     float stop;
+    float difference = 0;
+    float available = 0;
 };
 
-static float WrapPrefixWidth(void* user, Str text) {
-    const auto& line = *(const WrapPrefixLine*)user;
+static double WrapPrefixSum(const WrapPrefixLine& line, int start, int end,
+                            bool certain, double* least) {
     const Vec<double>& prefix = line.measure->prefix;
     const Vec<int>& tabs = line.measure->tabs;
-    int start = (int)(text.s - line.line.s);
-    int end = start + len(text);
-    if (len(tabs) == 0) return (float)(prefix[end] - prefix[start]);
     int lo = 0, hi = len(tabs);
     while (lo < hi) {
         int mid = lo + (hi - lo) / 2;
@@ -1872,12 +2104,297 @@ static float WrapPrefixWidth(void* user, Str text) {
             hi = mid;
     }
     double x = 0;
+    int pos = start;
     for (int i = lo; i < len(tabs) && tabs[i] < end; i++) {
         int at = tabs[i];
-        x = TabNextStop(x + prefix[at] - prefix[start], line.stop);
-        start = at + 1;
+        double width = prefix[at] - prefix[pos];
+        x += width;
+        if (certain) {
+            int bytes = at - pos;
+            double pieces = (double)(bytes / kWrapMinPieceBytes + 2);
+            double error = pieces * (double)line.difference +
+                           width * (double)kWrapLineToleranceRatio +
+                           (double)bytes * x * (double)FLT_EPSILON;
+            double next = 0;
+            if (!TabCertainStop(x, error, line.stop, &next)) {
+                if (least) {
+                    *least = x - error;
+                }
+                return -1;
+            }
+            x = next;
+        } else {
+            x = TabNextStop(x, line.stop);
+        }
+        pos = at + 1;
     }
-    return (float)(x + prefix[end] - prefix[start]);
+    return x + (prefix[end] - prefix[pos]);
+}
+
+static float WrapPrefixWidth(void* user, Str text) {
+    const auto& line = *(const WrapPrefixLine*)user;
+    int start = (int)(text.s - line.line.s);
+    int end = start + len(text);
+    return (float)WrapPrefixSum(line, start, end, false, nullptr);
+}
+
+static float WrapPrefixWidthWithoutTabs(const WrapPrefixLine& line) {
+    const Vec<double>& prefix = line.measure->prefix;
+    return len(prefix) ? (float)prefix[len(prefix) - 1] : 0;
+}
+
+// Width of a row slice, or the shaped width when a tab could end elsewhere.
+static float WrapPrefixWidthInRow(void* user, Str text) {
+    auto& line = *(WrapPrefixLine*)user;
+    int start = (int)(text.s - line.line.s);
+    int end = start + len(text);
+    double least = 0;
+    double x = WrapPrefixSum(line, start, end, true, &least);
+    if (x >= 0) {
+        return (float)x;
+    }
+    if ((float)least > line.available) {
+        return (float)least;
+    }
+    if (line.measure) {
+        line.measure->uncertainTabs++;
+    }
+    return WrapShapedWidth(line.measure, text);
+}
+
+static bool WrapGlyphStarts(WrapMeasure* wm, Str text, Vec<float>* starts) {
+    VecClear(*starts);
+    if (wm->startsFn) {
+        float buf[4096];
+        int n = wm->startsFn(wm->shapedUser, text, buf, 4096);
+        if (n <= 0) {
+            return false;
+        }
+        for (int i = 0; i < n; i++) {
+            VecAppend(*starts, buf[i]);
+        }
+        return true;
+    }
+    if (!wm->ctx || len(text) <= 0) {
+        return false;
+    }
+    Size extent;
+    TextLayout* layout = TextLayoutNew(wm->ctx, text, wm->map->fontSize, 0,
+                                       false, wm->map->fontWord, 0, &extent);
+    Vec<TextGlyphBox> boxes;
+    int n = TextGlyphBoxes(layout, text, &boxes);
+    float width = layout ? TextLayoutSize(layout).w : 0;
+    if (layout) {
+        TextLayoutRelease(layout);
+    }
+    int chars = 0;
+    for (int at = 0; at < len(text);) {
+        uint32_t c = 0;
+        int size = Utf8At(text, at, &c);
+        at += size > 0 ? size : 1;
+        chars++;
+    }
+    if (n != chars) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        if (i > 0 && boxes[i].left < boxes[i - 1].left) {
+            return false;
+        }
+        VecAppend(*starts, boxes[i].left);
+    }
+    VecAppend(*starts, width);
+    return true;
+}
+
+static bool WrapRangeDifference(WrapPrefixLine* line, int start, int end,
+                                float* difference) {
+    float summed =
+        WrapPrefixWidth(line, Str(line->line.s + start, end - start));
+    float shaped = WrapWholeLineWidth(
+        line->measure, Str(line->line.s + start, end - start), false);
+    // A range with a tab still needs tab expansion.
+    for (int i = start; i < end; i++) {
+        if (line->line.s[i] == '\t') {
+            shaped = WrapShapedWidth(line->measure,
+                                     Str(line->line.s + start, end - start));
+            break;
+        }
+    }
+    return WrapMatchingDifference(summed, shaped, difference);
+}
+
+static bool WrapPieceDifference(WrapPrefixLine* line, int start, int end,
+                                Vec<Str>* knownText, Vec<float>* knownDiff,
+                                float* difference);
+
+static bool WrapLineDifference(WrapPrefixLine* line, float* difference) {
+    WrapMeasure* wm = line->measure;
+    InputWrapMap* map = wm->map;
+    uint64_t key = WrapTextCheckKey(line->line, true);
+    float cached = 0;
+    int known = map ? WrapTextCheckResult(map->wrapChecks, key, &cached) : 0;
+    if (known) {
+        if (difference) {
+            *difference = cached;
+        }
+        return known == 1;
+    }
+    bool compareWhole = len(line->line) <= kWrapMaxWholeLineBytes;
+    bool comparePieces = len(line->line) > kWrapMaxPieceBytes &&
+                         (!compareWhole || len(wm->tabs) == 0);
+    bool passed = false;
+    float largest = 0;
+    if (compareWhole) {
+        passed = WrapRangeDifference(line, 0, len(line->line), &largest);
+    }
+    if (!passed && comparePieces) {
+        Vec<Str> knownText;
+        Vec<float> knownDiff;
+        passed = true;
+        largest = 0;
+        int start = 0;
+        while (start < len(line->line)) {
+            int end = WrapPieceEnd(line->line, start);
+            int pieceEnd = end + WrapPieceOverlap(line->line, end);
+            uint64_t pieceKey = WrapTextCheckKey(
+                Str(line->line.s + start, pieceEnd - start), false);
+            float pieceDiff = 0;
+            int pieceKnown =
+                map ? WrapTextCheckResult(map->wrapChecks, pieceKey, &pieceDiff)
+                    : 0;
+            bool piecePassed = pieceKnown == 1;
+            if (!pieceKnown) {
+                piecePassed = WrapPieceDifference(
+                    line, start, pieceEnd, &knownText, &knownDiff, &pieceDiff);
+                WrapTextCheckRecord(map, pieceKey, piecePassed, pieceDiff);
+            } else if (pieceKnown == 2) {
+                piecePassed = false;
+            }
+            if (!piecePassed) {
+                passed = false;
+                break;
+            }
+            largest = std::max(largest, pieceDiff);
+            start = end;
+        }
+    }
+    WrapTextCheckRecord(map, key, passed, largest);
+    if (difference) {
+        *difference = largest;
+    }
+    return passed;
+}
+
+static int WrapFindKnown(const Vec<Str>& known, Str text) {
+    for (int i = 0; i < len(known); i++) {
+        if (StrEq(known[i], text)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static bool WrapPieceDifference(WrapPrefixLine* line, int start, int end,
+                                Vec<Str>* knownText, Vec<float>* knownDiff,
+                                float* difference) {
+    Str text(line->line.s + start, end - start);
+    int tab = -1;
+    for (int i = 0; i < len(text); i++) {
+        if (text.s[i] == '\t') {
+            tab = i;
+            break;
+        }
+    }
+    if (tab < 0) {
+        return WrapRangeDifference(line, start, end, difference);
+    }
+    InputWrapMap* map = line->measure->map;
+    if (map && !map->wrapTabsMatch) {
+        int from = WrapFloorChar(text, std::max(0, tab - kWrapTabCheckBytes));
+        int to =
+            WrapFloorChar(text, std::min(len(text), tab + kWrapTabCheckBytes));
+        for (int i = to - 1; i >= 0; i--) {
+            if (text.s[i] == '\t') {
+                to = i + 1;
+                break;
+            }
+        }
+        float ignored = 0;
+        map->wrapTabsMatch =
+            WrapRangeDifference(line, start + from, start + to, &ignored);
+        if (!map->wrapTabsMatch) {
+            return false;
+        }
+    }
+    float largest = 0;
+    Vec<int> runStarts;
+    Vec<int> runEnds;
+    int run = start;
+    for (int i = start; i <= end; i++) {
+        if (i == end || line->line.s[i] == '\t') {
+            Str piece(line->line.s + run, i - run);
+            if (!WrapPrintableAscii(piece) && len(piece) > 0) {
+                int at = WrapFindKnown(*knownText, piece);
+                if (at >= 0) {
+                    largest = std::max(largest, (*knownDiff)[at]);
+                } else {
+                    VecAppend(runStarts, run);
+                    VecAppend(runEnds, i);
+                }
+            }
+            run = i + 1;
+        }
+    }
+    Vec<float> starts;
+    bool batched = false;
+    if (len(runStarts) > 1) {
+        StrBuilder joined;
+        for (int i = 0; i < len(runStarts); i++) {
+            if (i > 0) {
+                joined.AppendChar(' ');
+            }
+            joined.Append(
+                Str(line->line.s + runStarts[i], runEnds[i] - runStarts[i]));
+        }
+        batched = WrapGlyphStarts(line->measure, Str(joined.els, len(joined)),
+                                  &starts);
+    }
+    int first = 0;
+    for (int i = 0; i < len(runStarts); i++) {
+        Str piece(line->line.s + runStarts[i], runEnds[i] - runStarts[i]);
+        float d = 0;
+        bool ok = false;
+        if (batched) {
+            int chars = 0;
+            for (int at = 0; at < len(piece);) {
+                uint32_t c = 0;
+                int size = Utf8At(piece, at, &c);
+                at += size > 0 ? size : 1;
+                chars++;
+            }
+            int last = first + chars;
+            if (last < len(starts)) {
+                float actual = starts[last] - starts[first];
+                float summed = (float)(line->measure->prefix[runEnds[i]] -
+                                       line->measure->prefix[runStarts[i]]);
+                ok = WrapMatchingDifference(summed, actual, &d);
+            }
+            first = last + 1;
+        } else {
+            ok = WrapRangeDifference(line, runStarts[i], runEnds[i], &d);
+        }
+        if (!ok) {
+            return false;
+        }
+        VecAppend(*knownText, piece);
+        VecAppend(*knownDiff, d);
+        largest = std::max(largest, d);
+    }
+    if (difference) {
+        *difference = largest;
+    }
+    return true;
 }
 
 static bool BuildWrapPrefix(WrapPrefixLine* line) {
@@ -1907,13 +2424,208 @@ static bool BuildWrapPrefix(WrapPrefixLine* line) {
     }
     // The sum can differ in a kerning pair even when each scalar tested alone
     // is additive. That line falls back to the same shaper used for painting.
-    if (!wm->ctx) return true;
-    if (asciiAndTabs && wm->asciiTabsCheck > 0) return wm->asciiTabsCheck == 1;
-    bool valid =
-        WrapWidthsAgree(WrapPrefixWidth(line, line->line),
-                        WrapWholeLineWidth(wm, line->line, len(wm->tabs) > 0));
-    if (asciiAndTabs) wm->asciiTabsCheck = valid ? 1 : 2;
+    if (!wm->ctx && !wm->shapedFn) return true;
+    InputWrapMap* map = wm->map;
+    if (asciiAndTabs && map && map->asciiTabsCheck > 0) {
+        return map->asciiTabsCheck == 1;
+    }
+    float difference = 0;
+    bool valid = false;
+    if (asciiAndTabs) {
+        valid = true;
+        int start = 0;
+        while (start < len(line->line) && valid) {
+            int end = WrapPieceEnd(line->line, start);
+            int pieceEnd = end + WrapPieceOverlap(line->line, end);
+            float summed = WrapPrefixWidth(
+                line, Str(line->line.s + start, pieceEnd - start));
+            float shaped = WrapShapedWidth(
+                wm, Str(line->line.s + start, pieceEnd - start));
+            valid = WrapMatchingDifference(summed, shaped, nullptr);
+            start = end;
+        }
+        if (map) {
+            map->asciiTabsCheck = valid ? 1 : 2;
+        }
+        line->difference = 0;
+        return valid;
+    }
+    valid = WrapLineDifference(line, &difference);
+    if (valid) {
+        line->difference = difference;
+    }
     return valid;
+}
+
+static bool WrapTestMeasure(InputWrapMap* map, WrapMeasure* wm, Str text,
+                            float tabStop, float (*shaped)(void* user, Str),
+                            int (*glyphStarts)(void* user, Str, float*, int),
+                            void* user, WrapPrefixLine* line) {
+    if (!map || !shaped || len(text) <= 0) {
+        return false;
+    }
+    if (map->fontSize == 0) {
+        map->fontSize = 1;
+    }
+    wm->map = map;
+    wm->shapedFn = shaped;
+    wm->startsFn = glyphStarts;
+    wm->shapedUser = user;
+    *line = {wm, text, tabStop};
+    return BuildWrapPrefix(line);
+}
+
+bool InputWrapLineSumsMatchOn(InputWrapMap* map, Str text, float tabStop,
+                              float (*shaped)(void* user, Str text),
+                              int (*glyphStarts)(void* user, Str text,
+                                                 float* starts, int cap),
+                              void* user) {
+    InputWrapMap local;
+    bool owned = !map;
+    if (owned) {
+        map = &local;
+    }
+    WrapMeasure wm;
+    WrapPrefixLine line;
+    bool valid = WrapTestMeasure(map, &wm, text, tabStop, shaped, glyphStarts,
+                                 user, &line);
+    if (owned) {
+        WrapChecksDrop(map);
+    }
+    return valid;
+}
+
+bool InputWrapLineSumsMatch(Str text, float tabStop,
+                            float (*shaped)(void* user, Str text),
+                            int (*glyphStarts)(void* user, Str text,
+                                               float* starts, int cap),
+                            void* user) {
+    return InputWrapLineSumsMatchOn(nullptr, text, tabStop, shaped, glyphStarts,
+                                    user);
+}
+
+void InputWrapMapDropChecks(InputWrapMap* map) {
+    WrapChecksDrop(map);
+}
+
+void InputWrapMapKeepWholeLine(InputWrapMap* map, Str line) {
+    if (!map || !map->wrapChecks) {
+        return;
+    }
+    uint64_t key = WrapTextCheckKey(line, true);
+    WrapTextChecks* checks = map->wrapChecks;
+    WrapTextCheckSlot keep = {};
+    WrapTextCheckSlot* slot = WrapTextCheckFind(checks, key);
+    if (slot && slot->state && slot->key == key) {
+        keep = *slot;
+    }
+    if (len(checks->slots) > 0) {
+        memset(checks->slots.els, 0,
+               sizeof(WrapTextCheckSlot) * (size_t)len(checks->slots));
+    }
+    checks->live = 0;
+    if (keep.state) {
+        if ((checks->live + 1) * 2 > len(checks->slots)) {
+            WrapTextCheckGrow(checks);
+        }
+        WrapTextCheckSlot* again = WrapTextCheckFind(checks, key);
+        if (again) {
+            *again = keep;
+            checks->live = 1;
+        }
+    }
+}
+
+int InputWrapSummedRows(
+    InputWrapMap* map, Str text, float tabStop, float width,
+    WrappingIndent indent, float (*shaped)(void* user, Str text),
+    int (*glyphStarts)(void* user, Str text, float* starts, int cap),
+    void* user, int* rowStarts, int cap, int* uncertainTabs) {
+    InputWrapMap local;
+    bool owned = !map;
+    if (owned) {
+        map = &local;
+    }
+    WrapMeasure wm;
+    WrapPrefixLine line;
+    int rows = 0;
+    if (WrapTestMeasure(map, &wm, text, tabStop, shaped, glyphStarts, user,
+                        &line)) {
+        line.available = width;
+        wm.uncertainTabs = 0;
+        Vec<WrapBoundary> breaks;
+        WidthRange valid;
+        MeasuredWrap(text, width, indent, &WrapPrefixWidthInRow, &line, &breaks,
+                     &valid, &wm.scratch, true);
+        rows = len(breaks) + 1;
+        if (rowStarts && cap > 0) {
+            rowStarts[0] = 0;
+            int n = std::min(len(breaks), cap - 1);
+            for (int i = 0; i < n; i++) {
+                rowStarts[i + 1] = breaks[i].ix;
+            }
+        }
+        if (uncertainTabs) {
+            *uncertainTabs = wm.uncertainTabs;
+        }
+    } else {
+        rows = -1;
+    }
+    if (owned) {
+        WrapChecksDrop(map);
+    }
+    return rows;
+}
+
+bool InputWrapRowSliceWidth(InputWrapMap* map, Str text, float tabStop,
+                            int start, int end, float available,
+                            float (*shaped)(void* user, Str text),
+                            int (*glyphStarts)(void* user, Str text,
+                                               float* starts, int cap),
+                            void* user, float* width) {
+    InputWrapMap local;
+    bool owned = !map;
+    if (owned) {
+        map = &local;
+    }
+    WrapMeasure wm;
+    WrapPrefixLine line;
+    bool ok = false;
+    if (WrapTestMeasure(map, &wm, text, tabStop, shaped, glyphStarts, user,
+                        &line) &&
+        start >= 0 && end >= start && end <= len(text)) {
+        line.available = available;
+        wm.uncertainTabs = 0;
+        float w = WrapPrefixWidthInRow(&line, Str(text.s + start, end - start));
+        if (width) {
+            *width = w;
+        }
+        ok = wm.uncertainTabs == 0;
+    }
+    if (owned) {
+        WrapChecksDrop(map);
+    }
+    return ok;
+}
+
+int InputWrapShapedRows(Str text, float width, WrappingIndent indent,
+                        float (*shaped)(void* user, Str text), void* user,
+                        int* rowStarts, int cap) {
+    if (!shaped || len(text) <= 0) {
+        return 0;
+    }
+    Vec<WrapBoundary> breaks;
+    WidthRange valid;
+    MeasuredWrap(text, width, indent, shaped, user, &breaks, &valid, nullptr,
+                 false);
+    if (rowStarts && cap > 0) {
+        rowStarts[0] = 0;
+        int n = std::min(len(breaks), cap - 1);
+        for (int i = 0; i < n; i++) {
+            rowStarts[i + 1] = breaks[i].ix;
+        }
+    }
+    return len(breaks) + 1;
 }
 
 // A line with its tabs widened to spaces, plus the source-byte to display-byte
@@ -2121,20 +2833,31 @@ static void WrapLineFragments(void* user, Str slice, int base,
         }
         WrapPrefixLine prefix = {wm, slice,
                                  wm->map->spaceWidth * wm->map->tabSize};
+        prefix.available = u->width;
         WrapMeasureFn measure = &WrapShapedWidth;
         void* data = wm;
         WrapMonoFont* mono = WrapMonospaceFont(wm);
+        bool summed = false;
         if (mono && WrapPrintableAscii(slice)) {
             measure = &WrapAsciiWidth;
         } else if ((mono || !wm->ctx) && BuildWrapPrefix(&prefix)) {
-            measure = &WrapPrefixWidth;
+            measure = &WrapPrefixWidthInRow;
             data = &prefix;
+            summed = true;
         }
         WidthRange range;
         bool fast = measure != &WrapShapedWidth;
-        if (!fast || !range.Fits(measure(data, slice), u->width, 0)) {
+        bool fits = false;
+        if (fast) {
+            float without = summed ? WrapPrefixWidthWithoutTabs(prefix)
+                                   : measure(data, slice);
+            fits = without <= u->width &&
+                   range.Fits(measure(data, slice), u->width, 0);
+        }
+        if (!fast || !fits) {
             MeasuredWrap(slice, u->width, u->wrappingIndent, measure, data, out,
-                         &range, &wm->scratch, measure == &WrapAsciiWidth);
+                         &range, &wm->scratch,
+                         measure == &WrapAsciiWidth || summed);
         }
         if (u->valid) {
             u->valid->Intersect(range);
@@ -2753,6 +3476,7 @@ static void DropProspectiveWrap(InputState* s) {
     wrap.totalRows = 0;
     wrap.valid = false;
     WidthCacheDrop(&wrap);
+    WrapChecksDrop(&wrap);
 }
 
 InputDisplayMapRef InputDisplayMap(const InputState* s) {
@@ -2855,6 +3579,7 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
         m->tree.LineCount() > 0 && !m->editWhole) {
         WrapMapCatchUp(s, ctx);
         WidthCacheDrop(m);
+        WrapChecksDrop(m);
         m->fontSize = fontSize;
         m->fontWord = fontWord;
         m->spaceWidth = 0;
@@ -2875,6 +3600,7 @@ void InputBeginWrapWidth(InputState* s, PaintCtx* ctx, float width,
         width > 0 && (m->valid ? fontSame && indentSame && m->width <= 0
                                : m->tree.LineCount() == 0);
     WidthCacheDrop(m);
+    WrapChecksDrop(m);
     m->width = unwrapped ? 0 : width;
     m->fontSize = fontSize;
     m->fontWord = fontWord;
@@ -8410,6 +9136,7 @@ InputState::~InputState() {
     delete overscroll;
     overscroll = nullptr;
     WidthCacheDrop(&wrap);
+    WrapChecksDrop(&wrap);
 }
 
 static void TextReserve(InputState* s, int want) {

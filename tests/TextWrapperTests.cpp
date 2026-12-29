@@ -1293,10 +1293,1114 @@ static void GrowingRoundingDoesNotHideKerningOrLigatures() {
     }
 }
 
+// tab_stops.rs a_certain_tab_stop_is_the_same_for_every_start_within_the_error.
+static void ACertainTabStopIsTheSameForEveryStartWithinTheError() {
+    for (float stop : {28.f, 33.6f, 33.72f}) {
+        for (double error : {0., 0.0005, 0.02, 0.3}) {
+            for (int step = 0; step < 40000; step++) {
+                double x = (double)step * 0.173;
+                double ends[3] = {TabNextStop(x - error, stop),
+                                  TabNextStop(x, stop),
+                                  TabNextStop(x + error, stop)};
+                bool same = ends[0] == ends[1] && ends[1] == ends[2];
+                double certain = 0;
+                bool ok = TabCertainStop(x, error, stop, &certain);
+                utassert(!ok || same);
+                double wider[2] = {TabNextStop(x - error * 1.001, stop),
+                                   TabNextStop(x + error * 1.001, stop)};
+                bool moves = wider[0] != ends[1] || wider[1] != ends[1];
+                utassert((ok && certain == ends[1]) || moves);
+            }
+        }
+    }
+}
+
+static float WrapTestAdvance(uint32_t c) {
+    return c >= 0x3000 ? 15.75f : 7.125f;
+}
+
+static float WrapTestShaper(void*, Str text) {
+    float x = 0;
+    for (int at = 0; at < len(text);) {
+        uint32_t c = 0;
+        int n = Utf8At(text, at, &c);
+        if (c == '\t') {
+            x = (float)TabNextStop(x, 28.5f);
+        } else {
+            x += WrapTestAdvance(c);
+        }
+        at += n > 0 ? n : 1;
+    }
+    return x;
+}
+
+static int WrapTestStarts(void* user, Str text, float* starts, int cap) {
+    int n = 0;
+    if (cap < 1) {
+        return 0;
+    }
+    starts[n++] = 0;
+    float x = 0;
+    for (int at = 0; at < len(text);) {
+        uint32_t c = 0;
+        int size = Utf8At(text, at, &c);
+        Str prefix(text.s, at + (size > 0 ? size : 1));
+        x = WrapTestShaper(user, prefix);
+        if (n >= cap) {
+            return 0;
+        }
+        starts[n++] = x;
+        at += size > 0 ? size : 1;
+    }
+    return n;
+}
+
+static void JsonLine(StrBuilder* out, int bytes) {
+    for (int id = 0; len(*out) < bytes; id++) {
+        out->Append(fmt("{\"id\":%d,\"name\":\"中文\"},", id));
+    }
+}
+
+static void AppendRepeat(StrBuilder* out, Str text, int n) {
+    for (int i = 0; i < n; i++) {
+        out->Append(text);
+    }
+}
+
+static void RandomLine(StrBuilder* out, uint64_t* seed, int n) {
+    const char* pool[] = {"a", "Z", " ",  "~",  "\t", "é",  "ÿ",  "Ā", "β",
+                          "Ж", "—", "、", "あ", "カ", "中", "한", "Ａ"};
+    for (int i = 0; i < n; i++) {
+        *seed = *seed * 6364136223846793005ull + 1442695040888963407ull;
+        int at = (int)((*seed >> 33) % 17);
+        out->Append(Str(pool[at]));
+    }
+}
+
+// char_widths/tests.rs pieces_cover_a_line_and_share_one_character.
+static void PiecesCoverALineAndShareOneCharacter() {
+    StrBuilder lines[68];
+    uint64_t seed = 11;
+    for (int i = 0; i < 60; i++) {
+        RandomLine(&lines[i], &seed, i * 50);
+    }
+    JsonLine(&lines[60], 50);
+    const char* repeats[] = {" ", "a", "0", "é", "中", "あ"};
+    for (int i = 0; i < 6; i++) {
+        AppendRepeat(&lines[61 + i], Str(repeats[i]), 5000);
+    }
+    for (int li = 0; li < 67; li++) {
+        Str line(lines[li].els, len(lines[li]));
+        int starts[512], ends[512];
+        int n = InputWrapPieces(line, starts, ends, 512);
+        utassert(n > 0 || len(line) == 0);
+        if (len(line) == 0) {
+            continue;
+        }
+        utassert(n > 0);
+        if (n <= 0) {
+            continue;
+        }
+        utassert(starts[0] == 0);
+        utassert(ends[n - 1] == len(line));
+        for (int i = 0; i < n; i++) {
+            utassert(ends[i] - starts[i] <= 384 + 3);
+            if (i + 1 < n) {
+                int shared = line.s[starts[i + 1] - 1] == '\t' ? 0 : 1;
+                int chars = 0;
+                for (int at = starts[i + 1]; at < ends[i];) {
+                    uint32_t c = 0;
+                    int size = Utf8At(line, at, &c);
+                    at += size > 0 ? size : 1;
+                    chars++;
+                }
+                utassert(chars == shared);
+                utassert(ends[i] - starts[i] >= 128);
+            }
+        }
+        if (len(line) <= 384) {
+            utassert(n <= 1);
+        }
+    }
+}
+
+// char_widths/tests.rs every_fast_character_is_a_grapheme_next_to_any_other.
+static void EveryFastCharacterIsAGraphemeNextToAnyOther() {
+    const uint32_t kinds[] = {'\t', 0xac00, 0xac01, 0x2194, 'a', 0x4e2d};
+    for (uint32_t c = 0; c < 0x110000; c++) {
+        if (c >= 0xd800 && c <= 0xdfff) {
+            continue;
+        }
+        if (!InputWrapAdditiveCharacter(c)) {
+            continue;
+        }
+        StrBuilder text;
+        for (uint32_t kind : kinds) {
+            char buf[4];
+            int n = Utf8Encode(buf, c);
+            text.Append(Str(buf, n));
+            n = Utf8Encode(buf, kind);
+            text.Append(Str(buf, n));
+            n = Utf8Encode(buf, c);
+            text.Append(Str(buf, n));
+            text.Append(Str(buf, n));
+        }
+        Str s(text.els, len(text));
+        int at = 0;
+        while (at < len(s)) {
+            int next = TextNextGraphemeBoundary(s, at);
+            uint32_t ch = 0;
+            int size = Utf8At(s, at, &ch);
+            utassert(next == at + (size > 0 ? size : 1));
+            at = next > at ? next : at + 1;
+        }
+    }
+}
+
+struct DriftShaper {
+    static float Advance(uint32_t c) { return c >= 0x3000 ? 14.f : 8.4f; }
+
+    static float Measure(void*, Str text) {
+        float x = 0;
+        float word = 0;
+        for (int at = 0; at < len(text);) {
+            uint32_t c = 0;
+            int n = Utf8At(text, at, &c);
+            if (c == '\t') {
+                x += word;
+                word = 0;
+                x = (float)TabNextStop(x, 4.f * 8.4f);
+            } else {
+                word += Advance(c);
+            }
+            at += n > 0 ? n : 1;
+        }
+        return x + word;
+    }
+
+    static int Starts(void* user, Str text, float* starts, int cap) {
+        int n = 0;
+        if (cap < 1) {
+            return 0;
+        }
+        starts[n++] = 0;
+        for (int at = 0; at < len(text);) {
+            uint32_t c = 0;
+            int size = Utf8At(text, at, &c);
+            if (n >= cap) {
+                return 0;
+            }
+            starts[n++] =
+                Measure(user, Str(text.s, at + (size > 0 ? size : 1)));
+            at += size > 0 ? size : 1;
+        }
+        return n;
+    }
+};
+
+// A summed line of exact advances matches the shaper, including tabs.
+static void ExactAdvancesMatchTheShaper() {
+    utassert(InputWrapLineSumsMatch(StrL("中文\tab\té"), 28.5f, &WrapTestShaper,
+                                    &WrapTestStarts, nullptr));
+}
+
+// char_widths/tests.rs
+// a_long_line_passes_although_the_shaper_drifts_over_its_length.
+static void ALongLinePassesAlthoughTheShaperDriftsOverItsLength() {
+    StrBuilder json;
+    JsonLine(&json, 100000);
+    Str line(json.els, len(json));
+    utassert(InputWrapLineSumsMatch(line, 4.f * 8.4f, &DriftShaper::Measure,
+                                    &DriftShaper::Starts, nullptr));
+    double exact = 0;
+    for (int at = 0; at < len(line);) {
+        uint32_t c = 0;
+        int n = Utf8At(line, at, &c);
+        exact += DriftShaper::Advance(c);
+        at += n > 0 ? n : 1;
+    }
+    double drift = fabs(DriftShaper::Measure(nullptr, line) - exact);
+    utassert(drift > 2.0 * exact * 1e-5);
+}
+
+// char_widths/tests.rs a_line_of_any_length_passes_although_the_shaper_drifts.
+static void ALineOfAnyLengthPassesAlthoughTheShaperDrifts() {
+    StrBuilder json, wide, ascii, tabs;
+    JsonLine(&json, 2048);
+    AppendRepeat(&wide, StrL("中文字符"), 1024);
+    ascii.Append(StrL("é"));
+    AppendRepeat(&ascii, StrL("0123456789"), 1024);
+    AppendRepeat(&tabs, StrL("中文\tab\t"), 1024);
+    Str lines[] = {Str(json.els, len(json)), Str(wide.els, len(wide)),
+                   Str(ascii.els, len(ascii)), Str(tabs.els, len(tabs))};
+    for (Str line : lines) {
+        for (int end = 1; end < len(line) && end < 2048; end++) {
+            if (!Utf8IsCharBoundary(line, end)) {
+                continue;
+            }
+            Str prefix(line.s, end);
+            bool asciiOnly = true;
+            for (int at = 0; at < end; at++) {
+                unsigned char c = (unsigned char)prefix.s[at];
+                if (c < 0x20 || c > 0x7e) {
+                    asciiOnly = false;
+                    break;
+                }
+            }
+            bool ok = InputWrapLineSumsMatch(prefix, 4.f * 8.4f,
+                                             &DriftShaper::Measure,
+                                             &DriftShaper::Starts, nullptr);
+            utassert(ok || asciiOnly);
+        }
+    }
+}
+
+struct PrefixStarts {
+    float (*measure)(void* user, Str text) = nullptr;
+    void* user = nullptr;
+
+    static float Measure(void* p, Str text) {
+        auto* self = (PrefixStarts*)p;
+        return self->measure(self->user, text);
+    }
+
+    static int Starts(void* p, Str text, float* starts, int cap) {
+        auto* self = (PrefixStarts*)p;
+        if (!self->measure || cap < 1) {
+            return 0;
+        }
+        int n = 0;
+        starts[n++] = 0;
+        for (int at = 0; at < len(text);) {
+            uint32_t c = 0;
+            int size = Utf8At(text, at, &c);
+            if (n >= cap) {
+                return 0;
+            }
+            starts[n++] = self->measure(
+                self->user, Str(text.s, at + (size > 0 ? size : 1)));
+            at += size > 0 ? size : 1;
+        }
+        return n;
+    }
+};
+
+struct CountShaper {
+    float (*measure)(void* user, Str text) = nullptr;
+    int (*starts)(void* user, Str text, float* starts, int cap) = nullptr;
+    void* inner = nullptr;
+    int bytes = 0;
+    int calls = 0;
+
+    static float Measure(void* user, Str text) {
+        auto* self = (CountShaper*)user;
+        self->bytes += len(text);
+        self->calls++;
+        return self->measure(self->inner, text);
+    }
+
+    static int Starts(void* user, Str text, float* starts, int cap) {
+        auto* self = (CountShaper*)user;
+        self->bytes += len(text);
+        self->calls++;
+        return self->starts(self->inner, text, starts, cap);
+    }
+};
+
+static float RoundedMeasure(void*, Str text) {
+    int chars = 0;
+    for (int at = 0; at < len(text);) {
+        uint32_t c = 0;
+        int n = Utf8At(text, at, &c);
+        at += n > 0 ? n : 1;
+        chars++;
+    }
+    float rounding = powf((float)chars, 2.f) * 1.5e-7f;
+    return WrapTestShaper(nullptr, text) + rounding;
+}
+
+static float KernedZhongwen(void*, Str text) {
+    int pairs = 0;
+    for (int at = 0; at + 5 < len(text); at++) {
+        if (text.s[at] == '\xe4' && text.s[at + 1] == '\xb8' &&
+            text.s[at + 2] == '\xad' && text.s[at + 3] == '\xe6' &&
+            text.s[at + 4] == '\x96' && text.s[at + 5] == '\x87') {
+            pairs++;
+        }
+    }
+    return WrapTestShaper(nullptr, text) - 0.5f * (float)pairs;
+}
+
+static int CountPair(Str text, Str pair) {
+    int n = 0;
+    for (int at = 0; at + len(pair) <= len(text); at++) {
+        bool same = true;
+        for (int i = 0; i < len(pair); i++) {
+            if (text.s[at + i] != pair.s[i]) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static float KernedEAcute(void*, Str text) {
+    float x = 0;
+    int start = 0;
+    for (int at = 0; at <= len(text); at++) {
+        if (at == len(text) || text.s[at] == '\t') {
+            Str run(text.s + start, at - start);
+            x += WrapTestShaper(nullptr, run);
+            x -= 0.5f * (float)CountPair(run, StrL("éü"));
+            if (at < len(text)) {
+                x = (float)TabNextStop(x, 28.5f);
+            }
+            start = at + 1;
+        }
+    }
+    return x;
+}
+
+static float CancelPairs(void*, Str text) {
+    float x = 0;
+    int start = 0;
+    for (int at = 0; at <= len(text); at++) {
+        if (at == len(text) || text.s[at] == '\t') {
+            Str run(text.s + start, at - start);
+            int chars = 0;
+            for (int i = 0; i < len(run);) {
+                uint32_t c = 0;
+                int n = Utf8At(run, i, &c);
+                i += n > 0 ? n : 1;
+                chars++;
+            }
+            x += (float)chars * 7.f;
+            x += (float)CountPair(run, StrL("üé"));
+            x -= (float)CountPair(run, StrL("éü"));
+            if (at < len(text)) {
+                x = (float)TabNextStop(x, 28.f);
+            }
+            start = at + 1;
+        }
+    }
+    return x;
+}
+
+static float SlightlyKerned(void*, Str text) {
+    float x = 0;
+    int start = 0;
+    for (int at = 0; at <= len(text); at++) {
+        if (at == len(text) || text.s[at] == '\t') {
+            Str run(text.s + start, at - start);
+            x += WrapTestShaper(nullptr, run);
+            int narrower = 0;
+            for (int i = 0; i < len(run);) {
+                uint32_t c = 0;
+                int n = Utf8At(run, i, &c);
+                if (c == 0xe9) {
+                    narrower++;
+                }
+                i += n > 0 ? n : 1;
+            }
+            narrower += CountPair(run, StrL("éü"));
+            x -= (float)narrower / 128.f;
+            if (at < len(text)) {
+                x = (float)TabNextStop(x, 28.5f);
+            }
+            start = at + 1;
+        }
+    }
+    return x;
+}
+
+static bool SumsMatch(Str line, float stop, float (*measure)(void*, Str),
+                      void* user, InputWrapMap* map = nullptr) {
+    PrefixStarts starts = {measure, user};
+    if (map) {
+        return InputWrapLineSumsMatchOn(map, line, stop, &PrefixStarts::Measure,
+                                        &PrefixStarts::Starts, &starts);
+    }
+    return InputWrapLineSumsMatch(line, stop, &PrefixStarts::Measure,
+                                  &PrefixStarts::Starts, &starts);
+}
+
+static void InsertByte(StrBuilder* line, int at, char c) {
+    StrBuilder next;
+    next.Append(Str(line->els, at));
+    next.AppendChar(c);
+    next.Append(Str(line->els + at, len(*line) - at));
+    line->Reset();
+    line->Append(Str(next.els, len(next)));
+}
+
+static int RowsLeftToTheShaper(Str line, float stop,
+                               float (*measure)(void*, Str), void* user,
+                               InputWrapMap* map) {
+    PrefixStarts starts = {measure, user};
+    utassert(InputWrapLineSumsMatchOn(map, line, stop, &PrefixStarts::Measure,
+                                      &PrefixStarts::Starts, &starts));
+    int tabEnds[32];
+    int nTabs = 0;
+    for (int at = 0; at < len(line) && nTabs < 32; at++) {
+        if (line.s[at] == '\t') {
+            tabEnds[nTabs++] = at + 1;
+        }
+    }
+    int startsAt[5];
+    int nStarts = 1;
+    startsAt[0] = 0;
+    for (int i = 0; i < nTabs && nStarts < 4; i++) {
+        startsAt[nStarts++] = tabEnds[i];
+    }
+    int left = 0;
+    for (int s = 0; s < nStarts; s++) {
+        int seen = 0;
+        for (int t = 0; t < nTabs && seen < 8; t++) {
+            if (tabEnds[t] <= startsAt[s]) {
+                continue;
+            }
+            seen++;
+            Str slice(line.s + startsAt[s], tabEnds[t] - startsAt[s]);
+            float actual = measure(user, slice);
+            float avail[2] = {actual, actual - stop / 2.f};
+            for (float available : avail) {
+                float width = 0;
+                bool summed = InputWrapRowSliceWidth(
+                    map, line, stop, startsAt[s], tabEnds[t], available,
+                    &PrefixStarts::Measure, &PrefixStarts::Starts, &starts,
+                    &width);
+                if (!summed) {
+                    left++;
+                    continue;
+                }
+                bool fits = width <= available + 0.25f;
+                utassert(fits == (actual <= available));
+            }
+        }
+    }
+    return left;
+}
+
+static bool RowsMatch(Str line, float stop, float width, WrappingIndent indent,
+                      float (*measure)(void*, Str), void* user,
+                      InputWrapMap* map, int* uncertain) {
+    PrefixStarts starts = {measure, user};
+    int cap = len(line) + 2;
+    Vec<int> fast, shaped;
+    VecResize(fast, cap);
+    VecResize(shaped, cap);
+    int nf = InputWrapSummedRows(map, line, stop, width, indent,
+                                 &PrefixStarts::Measure, &PrefixStarts::Starts,
+                                 &starts, fast.els, cap, uncertain);
+    int ns = InputWrapShapedRows(line, width, indent, measure, user, shaped.els,
+                                 cap);
+    if (nf < 0) {
+        return false;
+    }
+    if (nf != ns) {
+        return false;
+    }
+    for (int i = 0; i < nf; i++) {
+        if (fast[i] != shaped[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// char_widths/tests.rs
+// a_line_that_differs_as_a_whole_by_rounding_passes_by_its_pieces.
+static void ALineThatDiffersAsAWholeByRoundingPassesByItsPieces() {
+    StrBuilder line;
+    line.Append(StrL("é"));
+    AppendRepeat(&line, StrL("0123456789"), 100);
+    utassert(len(line) <= 1024);
+    float shaped = RoundedMeasure(nullptr, Str(line.els, len(line)));
+    float exact = WrapTestShaper(nullptr, Str(line.els, len(line)));
+    utassert(shaped - exact > 1.5f * exact * 1e-5f);
+    utassert(
+        SumsMatch(Str(line.els, len(line)), 28.5f, &RoundedMeasure, nullptr));
+    line.Reset();
+    line.Append(StrL("é\t"));
+    AppendRepeat(&line, StrL("0123456789"), 100);
+    utassert(
+        !SumsMatch(Str(line.els, len(line)), 28.5f, &RoundedMeasure, nullptr));
+}
+
+// char_widths/tests.rs a_long_line_at_another_width_is_looked_up_as_a_whole.
+static void ALongLineAtAnotherWidthIsLookedUpAsAWhole() {
+    StrBuilder json, tabs;
+    JsonLine(&json, 20000);
+    AppendRepeat(&tabs, StrL("中文\tab\t"), 2000);
+    Str lines[] = {Str(json.els, len(json)), Str(tabs.els, len(tabs))};
+    for (Str line : lines) {
+        InputWrapMap map;
+        utassert(SumsMatch(line, 28.5f, &WrapTestShaper, nullptr, &map));
+        InputWrapMapKeepWholeLine(&map, line);
+        CountShaper count = {&WrapTestShaper, nullptr, nullptr, 0, 0};
+        PrefixStarts starts = {&WrapTestShaper, nullptr};
+        count.starts = &PrefixStarts::Starts;
+        count.inner = &starts;
+        utassert(InputWrapLineSumsMatchOn(&map, line, 28.5f,
+                                          &CountShaper::Measure,
+                                          &CountShaper::Starts, &count));
+        utassert(count.calls == 0);
+        InputWrapMapDropChecks(&map);
+    }
+}
+
+// char_widths/tests.rs a_long_line_with_tabs_is_shaped_about_once.
+static void ALongLineWithTabsIsShapedAboutOnce() {
+    StrBuilder line;
+    for (int id = 0; id < 2000; id++) {
+        line.Append(fmt("中文字符%d\tab\t符混中文%d\t", id, id));
+    }
+    PrefixStarts innerStarts = {&WrapTestShaper, nullptr};
+    CountShaper count = {&WrapTestShaper, &PrefixStarts::Starts, &innerStarts,
+                         0, 0};
+    utassert(InputWrapLineSumsMatch(Str(line.els, len(line)), 28.5f,
+                                    &CountShaper::Measure, &CountShaper::Starts,
+                                    &count));
+    utassert(count.bytes <= len(line) + 2 * 384);
+}
+
+// char_widths/tests.rs a_word_repeated_between_tabs_is_shaped_once.
+static void AWordRepeatedBetweenTabsIsShapedOnce() {
+    const char* words[] = {"東京", "大阪府", "é", "合計"};
+    StrBuilder line;
+    for (int id = 0; id < 2000; id++) {
+        line.Append(Str(words[(id * id % 7) % 4]));
+        line.AppendChar('\t');
+    }
+    PrefixStarts innerStarts = {&WrapTestShaper, nullptr};
+    CountShaper count = {&WrapTestShaper, &PrefixStarts::Starts, &innerStarts,
+                         0, 0};
+    utassert(InputWrapLineSumsMatch(Str(line.els, len(line)), 28.5f,
+                                    &CountShaper::Measure, &CountShaper::Starts,
+                                    &count));
+    utassert(count.bytes < 3 * 384);
+}
+
+static float TabsElsewhere(void*, Str text) {
+    float x = 0;
+    for (int at = 0; at < len(text);) {
+        uint32_t c = 0;
+        int n = Utf8At(text, at, &c);
+        if (c == '\t') {
+            x = (float)TabNextStop(x, 29.5f);
+        } else {
+            x += WrapTestAdvance(c);
+        }
+        at += n > 0 ? n : 1;
+    }
+    return x;
+}
+
+// char_widths/tests.rs
+// a_long_line_is_rejected_when_the_shaper_ends_tabs_elsewhere.
+static void ALongLineIsRejectedWhenTheShaperEndsTabsElsewhere() {
+    StrBuilder line;
+    AppendRepeat(&line, StrL("中文字\tab\t符混\t"), 2000);
+    utassert(
+        !SumsMatch(Str(line.els, len(line)), 28.5f, &TabsElsewhere, nullptr));
+    utassert(!SumsMatch(Str(line.els + 3, len(line) - 3), 28.5f, &TabsElsewhere,
+                        nullptr));
+}
+
+// char_widths/tests.rs
+// a_long_first_line_of_ascii_and_tabs_keeps_later_ones_off_the_shaped_path.
+static void ALongFirstLineOfAsciiAndTabsKeepsLaterOnesOffTheShapedPath() {
+    StrBuilder longLine;
+    longLine.AppendChar('\t');
+    AppendRepeat(&longLine, StrL("0123456789"), 6000);
+    InputWrapMap map;
+    utassert(SumsMatch(Str(longLine.els, len(longLine)), 4.f * 8.4f,
+                       &DriftShaper::Measure, nullptr, &map));
+    utassert(SumsMatch(StrL("\tshort"), 4.f * 8.4f, &DriftShaper::Measure,
+                       nullptr, &map));
+    InputWrapMapDropChecks(&map);
+}
+
+// char_widths/tests.rs an_edit_in_a_long_line_shapes_only_the_text_around_it.
+static void AnEditInALongLineShapesOnlyTheTextAroundIt() {
+    StrBuilder lines[3];
+    JsonLine(&lines[0], 200000);
+    AppendRepeat(&lines[1], StrL("中文字符"), 15000);
+    uint64_t seed = 3;
+    RandomLine(&lines[2], &seed, 60000);
+    for (int li = 0; li < 3; li++) {
+        InputWrapMap map;
+        PrefixStarts innerStarts = {&WrapTestShaper, nullptr};
+        CountShaper count = {&WrapTestShaper, &PrefixStarts::Starts,
+                             &innerStarts, 0, 0};
+        auto shapedBytes = [&](Str line) {
+            count.bytes = 0;
+            count.calls = 0;
+            utassert(InputWrapLineSumsMatchOn(&map, line, 28.5f,
+                                              &CountShaper::Measure,
+                                              &CountShaper::Starts, &count));
+            return count.bytes;
+        };
+        Str line(lines[li].els, len(lines[li]));
+        shapedBytes(line);
+        utassert(shapedBytes(line) == 0);
+        for (int part = 0; part < 5; part++) {
+            int at = len(lines[li]) * part / 4;
+            while (at > 0 && !Utf8IsCharBoundary(
+                                 Str(lines[li].els, len(lines[li])), at)) {
+                at--;
+            }
+            InsertByte(&lines[li], at, 'x');
+            int inserted = shapedBytes(Str(lines[li].els, len(lines[li])));
+            utassert(inserted > 0);
+            utassert(inserted <= 2000);
+            lines[li].RemoveAt(at, 1);
+            utassert(shapedBytes(Str(lines[li].els, len(lines[li]))) == 0);
+        }
+        InputWrapMapDropChecks(&map);
+    }
+}
+
+// char_widths/tests.rs
+// a_pair_that_changes_width_is_found_anywhere_in_a_long_line.
+static void APairThatChangesWidthIsFoundAnywhereInALongLine() {
+    StrBuilder filler;
+    JsonLine(&filler, 1024 + 500);
+    StrBuilder cleaned;
+    for (int at = 0; at < len(filler);) {
+        if (at + 6 <= len(filler) && filler.els[at] == '\xe4' &&
+            filler.els[at + 1] == '\xb8' && filler.els[at + 2] == '\xad' &&
+            filler.els[at + 3] == '\xe6' && filler.els[at + 4] == '\x96' &&
+            filler.els[at + 5] == '\x87') {
+            cleaned.Append(StrL("名"));
+            at += 6;
+        } else {
+            cleaned.AppendChar(filler.els[at]);
+            at++;
+        }
+    }
+    Str base(cleaned.els, len(cleaned));
+    for (int at = 0; at <= len(base); at++) {
+        if (!Utf8IsCharBoundary(base, at)) {
+            continue;
+        }
+        StrBuilder line;
+        line.Append(Str(base.s, at));
+        line.Append(StrL("中文"));
+        line.Append(Str(base.s + at, len(base) - at));
+        utassert(!SumsMatch(Str(line.els, len(line)), 28.5f, &KernedZhongwen,
+                            nullptr));
+    }
+}
+
+// char_widths/tests.rs
+// a_tab_does_not_hide_a_pair_that_changes_width_in_a_long_line.
+static void ATabDoesNotHideAPairThatChangesWidthInALongLine() {
+    StrBuilder start;
+    AppendRepeat(&start, StrL("a"), 4 * 384 - 2);
+    StrBuilder first;
+    first.Append(Str(start.els, len(start)));
+    first.Append(StrL("éaéüaa\t"));
+    utassert(
+        !SumsMatch(Str(first.els, len(first)), 28.5f, &KernedEAcute, nullptr));
+    InputWrapMap map;
+    int starts[64], ends[64];
+    int n = InputWrapPieces(Str(first.els, len(first)), starts, ends, 64);
+    for (int i = 0; i < n; i++) {
+        Str piece(first.els + starts[i], ends[i] - starts[i]);
+        bool ascii = true;
+        for (int at = 0; at < len(piece); at++) {
+            unsigned char c = (unsigned char)piece.s[at];
+            if (c < 0x20 || c > 0x7e) {
+                ascii = false;
+            }
+        }
+        if (!ascii) {
+            utassert(SumsMatch(piece, 28.5f, &KernedEAcute, nullptr, &map));
+        }
+    }
+    utassert(!SumsMatch(Str(first.els, len(first)), 28.5f, &KernedEAcute,
+                        nullptr, &map));
+    const char* tabs[] = {"\t", "\t\t", "\tb\té\t"};
+    for (int before = 0; before < 8; before++) {
+        for (int after = 0; after < 8; after++) {
+            for (int t = 0; t < 3; t++) {
+                StrBuilder pair;
+                pair.Append(Str(start.els, len(start)));
+                pair.Append(StrL("é"));
+                AppendRepeat(&pair, StrL("a"), before);
+                pair.Append(StrL("éü"));
+                AppendRepeat(&pair, StrL("a"), after);
+                pair.Append(Str(tabs[t]));
+                pair.Append(Str(start.els, len(start)));
+                utassert(!SumsMatch(Str(pair.els, len(pair)), 28.5f,
+                                    &KernedEAcute, nullptr));
+                StrBuilder ok;
+                ok.Append(Str(start.els, len(start)));
+                ok.Append(StrL("é"));
+                AppendRepeat(&ok, StrL("a"), before);
+                ok.Append(StrL("éaü"));
+                AppendRepeat(&ok, StrL("a"), after);
+                ok.Append(Str(tabs[t]));
+                ok.Append(Str(start.els, len(start)));
+                utassert(SumsMatch(Str(ok.els, len(ok)), 28.5f, &KernedEAcute,
+                                   nullptr));
+            }
+        }
+    }
+    InputWrapMapDropChecks(&map);
+}
+
+// char_widths/tests.rs
+// a_pair_does_not_make_up_for_another_one_behind_a_tab.
+static void APairDoesNotMakeUpForAnotherOneBehindATab() {
+    InputWrapMap map;
+    StrBuilder shown;
+    shown.Append(StrL("é\t"));
+    AppendRepeat(&shown, StrL("a"), 1500);
+    utassert(SumsMatch(Str(shown.els, len(shown)), 28.f, &CancelPairs, nullptr,
+                       &map));
+    StrBuilder line;
+    AppendRepeat(&line, StrL("a"), 40);
+    line.Append(StrL("éüaa\tüéaa\t"));
+    AppendRepeat(&line, StrL("a"), 1500);
+    int tab = 0;
+    while (tab < len(line) && line.els[tab] != '\t') {
+        tab++;
+    }
+    utassert(CancelPairs(nullptr, Str(line.els, tab + 1)) == 308.f);
+    utassert(!SumsMatch(Str(line.els, len(line)), 28.f, &CancelPairs, nullptr,
+                        &map));
+    StrBuilder ok;
+    AppendRepeat(&ok, StrL("a"), 40);
+    ok.Append(StrL("éaüaa\tüaéaa\t"));
+    AppendRepeat(&ok, StrL("a"), 1500);
+    utassert(
+        SumsMatch(Str(ok.els, len(ok)), 28.f, &CancelPairs, nullptr, &map));
+    InputWrapMapDropChecks(&map);
+}
+
+// char_widths/tests.rs a_small_difference_that_moves_a_tab_by_a_stop_is_shaped.
+static void ASmallDifferenceThatMovesATabByAStopIsShaped() {
+    InputWrapMap map;
+    StrBuilder shown;
+    shown.Append(StrL("中\t"));
+    AppendRepeat(&shown, StrL("a"), 1500);
+    utassert(SumsMatch(Str(shown.els, len(shown)), 28.5f, &SlightlyKerned,
+                       nullptr, &map));
+    StrBuilder after;
+    AppendRepeat(&after, StrL("a"), 1600);
+    auto left = [&](Str head) {
+        StrBuilder line;
+        line.Append(head);
+        line.Append(Str(after.els, len(after)));
+        return RowsLeftToTheShaper(Str(line.els, len(line)), 28.5f,
+                                   &SlightlyKerned, nullptr, &map);
+    };
+    utassert(left(StrL("aéüa\t")) > 0);
+    utassert(left(StrL("中\taéüa\t")) > 0);
+    utassert(left(StrL("中a\taaa\t中中\t")) == 0);
+    for (int columns = 100; columns < 800; columns += 4) {
+        auto onStop = [&](int narrower) {
+            double x = (double)columns * 7.125 - (double)narrower / 128.0;
+            return TabNextStop(x, 28.5f) > (double)columns * 7.125 + 1.0;
+        };
+        int narrower = 0;
+        while (onStop(narrower)) {
+            narrower++;
+        }
+        narrower--;
+        StrBuilder start;
+        for (int i = 0; i < narrower - 1; i++) {
+            start.Append(StrL("é"));
+        }
+        AppendRepeat(&start, StrL("a"), columns - narrower - 1);
+        start.Append(StrL("éü\t"));
+        utassert(left(Str(start.els, len(start))) > 0);
+    }
+    InputWrapMapDropChecks(&map);
+}
+
+struct RoundingShaper {
+    float ascii = 8.4f;
+    float wide = 14.f;
+    float tabStop = 33.6f;
+
+    static float Measure(void* user, Str text) {
+        auto* self = (RoundingShaper*)user;
+        float x = 0;
+        double shift = 0;
+        int start = 0;
+        for (int at = 0; at <= len(text); at++) {
+            if (at == len(text) || text.s[at] == '\t') {
+                for (int i = start; i < at;) {
+                    uint32_t c = 0;
+                    int n = Utf8At(text, i, &c);
+                    x += c == 0x4e2d ? self->wide : self->ascii;
+                    i += n > 0 ? n : 1;
+                }
+                if (at < len(text)) {
+                    double end = TabNextStop((double)x + shift, self->tabStop);
+                    shift = end - (double)x;
+                }
+                start = at + 1;
+            }
+        }
+        return x + (float)shift;
+    }
+};
+
+// char_widths/tests.rs rounding_that_moves_a_tab_by_a_stop_is_shaped.
+static void RoundingThatMovesATabByAStopIsShaped() {
+    StrBuilder after;
+    AppendRepeat(&after, StrL("a"), 1050);
+    struct Case {
+        float ascii;
+        float wide;
+        int wideCount;
+        int asciiCount;
+        bool leadingAscii;
+        int leading;
+    };
+    Case cases[] = {{8.43f, 14.f, 6, 346, false, 0},
+                    {8.4f, 14.f, 3, 4907, false, 0},
+                    {8.4f, 14.f, 1, 8511, false, 0},
+                    {7.f, 13.89921f, 1, 2, true, 137}};
+    for (const Case& c : cases) {
+        RoundingShaper shaper = {c.ascii, c.wide, 4.f * c.ascii};
+        StrBuilder line;
+        if (c.leadingAscii) {
+            AppendRepeat(&line, StrL("a"), c.leading);
+            line.Append(StrL("\t中aa"));
+        } else {
+            AppendRepeat(&line, StrL("中"), c.wideCount);
+            AppendRepeat(&line, StrL("a"), c.asciiCount);
+        }
+        line.AppendChar('\t');
+        line.Append(Str(after.els, len(after)));
+        InputWrapMap map;
+        StrBuilder shown;
+        shown.Append(StrL("中\t"));
+        AppendRepeat(&shown, StrL("a"), 1500);
+        utassert(SumsMatch(Str(shown.els, len(shown)), shaper.tabStop,
+                           &RoundingShaper::Measure, &shaper, &map));
+        utassert(RowsLeftToTheShaper(Str(line.els, len(line)), shaper.tabStop,
+                                     &RoundingShaper::Measure, &shaper,
+                                     &map) > 0);
+        InputWrapMapDropChecks(&map);
+    }
+}
+
+static float RoundingMovesTab(void*, Str text) {
+    float x = 0;
+    double shift = 0;
+    int start = 0;
+    for (int at = 0; at <= len(text); at++) {
+        if (at == len(text) || text.s[at] == '\t') {
+            for (int i = start; i < at;) {
+                uint32_t c = 0;
+                int n = Utf8At(text, i, &c);
+                x += c == 0x4e2d ? 13.89921f : 7.f;
+                i += n > 0 ? n : 1;
+            }
+            if (at < len(text)) {
+                double end = TabNextStop((double)x + shift, 28.f);
+                shift = end - (double)x;
+            }
+            start = at + 1;
+        }
+    }
+    return x + (float)shift;
+}
+
+// wrap_width/tests.rs
+// fast_wrap_matches_the_original_algorithm_where_rounding_moves_a_tab.
+static void FastWrapMatchesTheOriginalAlgorithmWhereRoundingMovesATab() {
+    InputWrapMap map;
+    StrBuilder shown;
+    shown.Append(StrL("中\t"));
+    AppendRepeat(&shown, StrL("a"), 1500);
+    utassert(SumsMatch(Str(shown.els, len(shown)), 28.f, &RoundingMovesTab,
+                       nullptr, &map));
+    StrBuilder line;
+    AppendRepeat(&line, StrL("a"), 137);
+    line.Append(StrL("\t中aa\t"));
+    AppendRepeat(&line, StrL("中a "), 400);
+    for (int width : {300, 640, 1920}) {
+        utassert(RowsMatch(Str(line.els, len(line)), 28.f, (float)width,
+                           WrappingIndent::None, &RoundingMovesTab, nullptr,
+                           &map, nullptr));
+        utassert(RowsMatch(Str(line.els, len(line)), 28.f, (float)width,
+                           WrappingIndent::Same, &RoundingMovesTab, nullptr,
+                           &map, nullptr));
+    }
+    for (int width = 980; width < 1060; width++) {
+        utassert(RowsMatch(Str(line.els, len(line)), 28.f, (float)width,
+                           WrappingIndent::None, &RoundingMovesTab, nullptr,
+                           &map, nullptr));
+        utassert(RowsMatch(Str(line.els, len(line)), 28.f, (float)width,
+                           WrappingIndent::Same, &RoundingMovesTab, nullptr,
+                           &map, nullptr));
+    }
+    InputWrapMapDropChecks(&map);
+}
+
+// char_widths/tests.rs
+// a_piece_counts_the_difference_of_a_text_known_from_another_piece.
+static void APieceCountsTheDifferenceOfATextKnownFromAnotherPiece() {
+    Str line = StrL("aéü\t中\té");
+    utassert(SumsMatch(line, 28.5f, &SlightlyKerned, nullptr));
+    float summed =
+        WrapTestAdvance('a') + WrapTestAdvance(0xe9) + WrapTestAdvance(0xfc);
+    float shaped = SlightlyKerned(nullptr, StrL("aéü"));
+    utassert(summed - shaped > 0);
+    utassert(summed - shaped < 0.02f);
+    InputWrapMap map;
+    utassert(SumsMatch(line, 28.5f, &SlightlyKerned, nullptr, &map));
+    utassert(SumsMatch(StrL("中\té"), 28.5f, &SlightlyKerned, nullptr, &map));
+    InputWrapMapDropChecks(&map);
+}
+
+static bool WrapRowsEqual(const InputState& a, const InputState& b) {
+    if (a.wrap.tree.LineCount() != b.wrap.tree.LineCount()) {
+        return false;
+    }
+    for (int i = 0; i < a.wrap.tree.LineCount(); i++) {
+        const InputWrapLine* x = a.wrap.tree.Line(i);
+        const InputWrapLine* y = b.wrap.tree.Line(i);
+        if (!x || !y || x->nRows != y->nRows) {
+            return false;
+        }
+        for (int r = 0; r < x->nRows; r++) {
+            if (x->starts[r] != y->starts[r]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// wrap_width/tests.rs edits_in_a_long_line_break_it_like_the_shaped_path.
+// The Linux test uses the platform fonts. Here the same edits are checked
+// against a cold wrap of the edited text.
+static void EditsInALongLineBreakItLikeTheShapedPath() {
+    App* app = TestAppNew();
+    PaintCtx paint;
+    paint.app = app;
+    paint.pa = app->paint;
+    StrBuilder text;
+    AppendRepeat(&text,
+                 StrL("{\"id\":17,\"name\":\"売上\"},"
+                      "中文字符混合，ＡＢＣ\tかな「括弧」é → "),
+                 24);
+    InputState fast;
+    fast.kind = InputKind::Editor;
+    fast.softWrap = true;
+    fast.mode.tabSize = 4;
+    InputSetValue(&fast, Str(text.els, len(text)));
+    InputUpdateWrapMap(&fast, &paint, 400.37f, 14, kFontMono);
+    const char* inserts[] = {"x",
+                             "売",
+                             "\t",
+                             "e\xcc\x81",
+                             "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2"
+                             "\x80\x8d\xf0\x9f\x91\xa7",
+                             "—",
+                             ""};
+    for (int ix = 0; ix < 7; ix++) {
+        const InputWrapLine* rows = fast.wrap.tree.Line(0);
+        utassert(rows && rows->nRows > 1);
+        if (!rows || rows->nRows <= 1) {
+            break;
+        }
+        int at = rows->starts[(ix + 1) * rows->nRows / 8];
+        Str source = InputValue(&fast);
+        int before = at;
+        if (before > 0) {
+            before--;
+            while (before > 0 && !Utf8IsCharBoundary(source, before)) {
+                before--;
+            }
+        }
+        int after = at;
+        if (after < len(source)) {
+            uint32_t c = 0;
+            int n = Utf8At(source, after, &c);
+            after += n > 0 ? n : 1;
+        }
+        Str inserted = Str(inserts[ix]);
+        int ranges[3][2];
+        int nRanges = 0;
+        if (len(inserted) == 0) {
+            ranges[nRanges][0] = before;
+            ranges[nRanges++][1] = at;
+            ranges[nRanges][0] = at;
+            ranges[nRanges++][1] = after;
+            ranges[nRanges][0] = before;
+            ranges[nRanges++][1] = after;
+        } else {
+            ranges[nRanges][0] = before;
+            ranges[nRanges++][1] = before;
+            ranges[nRanges][0] = at;
+            ranges[nRanges++][1] = at;
+            ranges[nRanges][0] = after;
+            ranges[nRanges++][1] = after;
+        }
+        for (int r = 0; r < nRanges; r++) {
+            InputState edited;
+            edited.kind = InputKind::Editor;
+            edited.softWrap = true;
+            edited.mode.tabSize = 4;
+            InputSetValue(&edited, InputValue(&fast));
+            InputUpdateWrapMap(&edited, &paint, 400.37f, 14, kFontMono);
+            Selection range = {ranges[r][0], ranges[r][1]};
+            InputReplaceTextInRange(&edited, nullptr, nullptr, &range,
+                                    inserted);
+            InputUpdateWrapMap(&edited, &paint, 400.37f, 14, kFontMono);
+            InputState cold;
+            cold.kind = InputKind::Editor;
+            cold.softWrap = true;
+            cold.mode.tabSize = 4;
+            InputSetValue(&cold, InputValue(&edited));
+            InputUpdateWrapMap(&cold, &paint, 400.37f, 14, kFontMono);
+            utassert(WrapRowsEqual(edited, cold));
+        }
+        Selection range = {ranges[0][0], ranges[0][1]};
+        InputReplaceTextInRange(&fast, nullptr, nullptr, &range, inserted);
+        InputUpdateWrapMap(&fast, &paint, 400.37f, 14, kFontMono);
+    }
+    TestAppFree(app);
+}
+
 void TestTextWrapper() {
     WrapWidthSumsTextSymbolsWithoutDefaultEmoji();
     MonospaceWrapWidthsAcceptFloatRounding();
+    ACertainTabStopIsTheSameForEveryStartWithinTheError();
+    PiecesCoverALineAndShareOneCharacter();
+    EveryFastCharacterIsAGraphemeNextToAnyOther();
+    ALongLinePassesAlthoughTheShaperDriftsOverItsLength();
+    ExactAdvancesMatchTheShaper();
+    ALineOfAnyLengthPassesAlthoughTheShaperDrifts();
+    ALineThatDiffersAsAWholeByRoundingPassesByItsPieces();
+    ALongLineAtAnotherWidthIsLookedUpAsAWhole();
+    ALongLineWithTabsIsShapedAboutOnce();
+    AWordRepeatedBetweenTabsIsShapedOnce();
+    ALongLineIsRejectedWhenTheShaperEndsTabsElsewhere();
+    ALongFirstLineOfAsciiAndTabsKeepsLaterOnesOffTheShapedPath();
+    AnEditInALongLineShapesOnlyTheTextAroundIt();
+    APairThatChangesWidthIsFoundAnywhereInALongLine();
+    ATabDoesNotHideAPairThatChangesWidthInALongLine();
+    APairDoesNotMakeUpForAnotherOneBehindATab();
+    ASmallDifferenceThatMovesATabByAStopIsShaped();
+    RoundingThatMovesATabByAStopIsShaped();
+    FastWrapMatchesTheOriginalAlgorithmWhereRoundingMovesATab();
+    APieceCountsTheDifferenceOfATextKnownFromAnotherPiece();
     TestSuite("text_wrapper");
+    EditsInALongLineBreakItLikeTheShapedPath();
     TextReplacedBeforeTheFirstLayoutDropsOldWrappedRows();
     UnwrappedRowsFollowEditsWithoutLineItems();
     UnwrappedRowsMatchAcrossManyEdits();

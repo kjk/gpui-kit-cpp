@@ -519,12 +519,32 @@ Str TextNoLineBreaks(Arena* a, Str text) {
     return out ? Str(out, len(text)) : text;
 }
 
-double TabNextStop(double x, float stop) {
+static double TabSnapped(double x) {
     // Glyph positions just short of a stop due to rounding count as on it.
     double snap = std::min(0.5, std::max(0.01, x * 1e-4));
-    double q = (x + snap) / (double)stop;
-    double whole = q <= 0 ? 0 : (double)(int64_t)q;
-    return (double)stop * (whole + 1.0);
+    return x + snap;
+}
+
+double TabNextStop(double x, float stop) {
+    double q = TabSnapped(x) / (double)stop;
+    return (double)stop * (floor(q) + 1.0);
+}
+
+bool TabCertainStop(double x, double error, float stop, double* end) {
+    if (stop <= 0) {
+        return false;
+    }
+    double start = TabSnapped(x);
+    double next = (double)stop * (floor(start / (double)stop) + 1.0);
+    // The snap distance changes with the start, but by much less.
+    error *= 1.0 + 1e-4;
+    if (start - error >= next - (double)stop && start + error < next) {
+        if (end) {
+            *end = next;
+        }
+        return true;
+    }
+    return false;
 }
 
 float TabExpandedWidth(Str text, float stop,
