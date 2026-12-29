@@ -5409,6 +5409,21 @@ static bool IsPlainRun(MdRun* r) {
     return true;
 }
 
+// node.rs Paragraph::should_render_inline_flow: a custom node, an image, or
+// a code or script mark takes the flow, which places its own lines.
+static bool ShouldRenderInlineFlow(const MdNode* node) {
+    if (!node) {
+        return false;
+    }
+    for (const MdRun* r = node->runFirst; r; r = r->next) {
+        if (r->hasCustom || len(r->imgSrc) > 0 || (r->marks & MdCode) ||
+            r->script != TextScript::None) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool InlineImageFlow(const MdNode* node) {
     bool hasImage = false;
     for (const MdRun* r = node->runFirst; r; r = r->next) {
@@ -7891,6 +7906,31 @@ static int TableCellCount(int rows, int cols) {
     return rows * cols;
 }
 
+// A GFM column copies one alignment onto every cell. An HTML cell's own
+// align is not the column's, so a column whose cells disagree has none.
+static void TableSharedColumnAligns(MdNode* n, int nCols, uint8_t* colAlign) {
+    const uint8_t kUnset = 0xfe;
+    const uint8_t kMixed = 0xff;
+    for (int i = 0; i < nCols; i++) {
+        colAlign[i] = kUnset;
+    }
+    for (MdNode* r = n->first; r; r = r->next) {
+        int ix = 0;
+        for (MdNode* c = r->first; c && ix < nCols; c = c->next, ix++) {
+            if (colAlign[ix] == kUnset) {
+                colAlign[ix] = c->align;
+            } else if (colAlign[ix] != kMixed && colAlign[ix] != c->align) {
+                colAlign[ix] = kMixed;
+            }
+        }
+    }
+    for (int i = 0; i < nCols; i++) {
+        if (colAlign[i] == kUnset || colAlign[i] == kMixed) {
+            colAlign[i] = MdAlignDefault;
+        }
+    }
+}
+
 Str MdTableToMarkdown(Arena* a, MdNode* table) {
     if (!table) {
         return {};
@@ -7905,14 +7945,7 @@ Str MdTableToMarkdown(Arena* a, MdNode* table) {
     if (!align) {
         return {};
     }
-    for (MdNode* r = table->first; r; r = r->next) {
-        int ix = 0;
-        for (MdNode* c = r->first; c; c = c->next, ix++) {
-            if (align[ix] == MdAlignDefault) {
-                align[ix] = c->align;
-            }
-        }
-    }
+    TableSharedColumnAligns(table, cols, align);
     return TableToMarkdown(a, table, cols, align);
 }
 
@@ -8513,14 +8546,11 @@ static void MeasureTableColumns(TextView* tv, MdNode* n, int nCols, bool scroll,
                                 TableCol* cols, uint8_t* colAlign) {
     for (int i = 0; i < nCols; i++) {
         cols[i] = {};
-        colAlign[i] = MdAlignDefault;
     }
+    TableSharedColumnAligns(n, nCols, colAlign);
     for (MdNode* r = n->first; r; r = r->next) {
         int ix = 0;
         for (MdNode* c = r->first; c && ix < nCols; c = c->next, ix++) {
-            if (colAlign[ix] == MdAlignDefault) {
-                colAlign[ix] = c->align;
-            }
             float content = CellContentWidth(tv, c, r->head);
             float border = ix + 1 < nCols ? kTableCellBorder : 0;
             float w = content + kTableCellPad + border;
@@ -8648,9 +8678,12 @@ void TextView::AppendTableCells(El* row, MdNode* r, const float* maxW,
         // Align the content box, not its text. A right-aligned or centered
         // cell is selected where it is drawn. The lead and trail slack
         // outside the cell still share spare width the columns do not use.
-        if (align == MdAlignCenter) {
+        // An inline flow places its own lines, and its box must keep the
+        // cell's width, which an image's width in percent is taken from.
+        bool flow = ShouldRenderInlineFlow(c);
+        if (!flow && align == MdAlignCenter) {
             cell->ItemsCenter();
-        } else if (align == MdAlignRight) {
+        } else if (!flow && align == MdAlignRight) {
             cell->ItemsEnd();
         }
         if (tv->textViewStyle.tableCellFields) {

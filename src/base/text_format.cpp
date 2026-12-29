@@ -833,18 +833,24 @@ static uint8_t AlignValue(Str value) {
 uint8_t HtmlBlockAlignValue(Str value) {
     value = StrTrim(value);
     if (StrEqI(value, "left")) return MdAlignLeft;
-    if (StrEqI(value, "center")) return MdAlignCenter;
+    if (StrEqI(value, "center") || StrEqI(value, "middle")) {
+        return MdAlignCenter;
+    }
     if (StrEqI(value, "right")) return MdAlignRight;
     return MdAlignDefault;
 }
 
 static uint8_t CellAlign(Arena* a, const html5ever::Node* node) {
-    Str value = html5ever::AttrValue(a, node, StrL("align"));
-    if (!value.s) {
-        value = StyleDecl(html5ever::AttrValue(a, node, StrL("style")),
-                          "text-align");
+    // html.rs parse_table_cell: the cell's own align, which only HTML has.
+    // `None` follows the column. block_align reads the align attribute;
+    // a style text-align is this tree's extra fallback.
+    uint8_t align =
+        HtmlBlockAlignValue(html5ever::AttrValue(a, node, StrL("align")));
+    if (align != MdAlignDefault) {
+        return align;
     }
-    return AlignValue(value);
+    return AlignValue(
+        StyleDecl(html5ever::AttrValue(a, node, StrL("style")), "text-align"));
 }
 
 static int ListStart(Arena* a, const html5ever::Node* node) {

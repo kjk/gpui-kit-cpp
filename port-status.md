@@ -16,11 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d70e30409f64d1a3559081858cf4ef117b3939d4`
-(2026-12-28, menu: Highlight a custom item by typing the start of its
-name (#5251)).
-Typing the start of a custom menu item's accessibility label highlights
-that item. An unnamed or disabled custom item is skipped.
+Processed through `5e81042603bad09bf282555b9b577bc42157d850`
+(2026-12-28, text: Honor align on HTML table cells (#5252)).
+An HTML table cell is placed by its own `align`, including `middle`.
+A cell with no align follows the column. An inline-flow cell keeps the
+cell width and places each line.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

@@ -602,6 +602,9 @@ static void TestHtmlTable(Arena* a) {
     utassert(!row->head);
     utassert(Child(row, 0)->align == MdAlignCenter);
     utassert(Child(row, 1)->align == MdAlignRight);
+    MdNode* middle = HtmlParse(a, StrL("<table><tr><td align=\"middle\">m</td>"
+                                       "</tr></table>"));
+    utassert(Child(Child(Child(middle, 0), 0), 0)->align == MdAlignCenter);
 }
 
 // An <img> has no loader behind it, so it contributes its alt text — the same
@@ -694,16 +697,17 @@ static void ExpectAlignedBlocks(Arena* a, const MdNode* doc,
 // html.rs test_block_align_attribute.
 static void TestHtmlBlockAlign(Arena* a) {
     const AlignedBlockText expected[] = {
-        {"Logo", MdAlignCenter},   {"Title", MdAlignCenter},
-        {"Body", MdAlignDefault},  {"One", MdAlignRight},
-        {"Two", MdAlignRight},     {"Before", MdAlignDefault},
-        {"Inside", MdAlignCenter}, {"Text", MdAlignDefault},
-        {"Left", MdAlignLeft},
+        {"Logo", MdAlignCenter},    {"Title", MdAlignCenter},
+        {"Body", MdAlignDefault},   {"One", MdAlignRight},
+        {"Two", MdAlignRight},      {"Logo", MdAlignCenter},
+        {"Before", MdAlignDefault}, {"Inside", MdAlignCenter},
+        {"Text", MdAlignDefault},   {"Left", MdAlignLeft},
     };
     MdNode* doc =
         HtmlParse(a, StrL("<p align=\"center\">Logo</p>"
                           "<h1 align=\"center\">Title</h1><p>Body</p>"
                           "<div align=\" RIGHT \"><p>One</p><p>Two</p></div>"
+                          "<p align=\"middle\">Logo</p>"
                           "Before<p align=\"center\">Inside</p>"
                           "<p align=\"justify\">Text</p>"
                           "<p align=\"left\">Left</p>"));
@@ -11375,6 +11379,93 @@ static void TableDragSelectsAlignedCellTextWhereItIsPainted() {
     TswClose(&v);
 }
 
+// The painted run whose text is exactly `text`, skipping `skip` earlier
+// matches, or null. Several HTML cells can hold the same short word.
+static const TextHit* HitExact(Window* win, const char* text, int skip) {
+    Str want = Str(text);
+    for (int i = 0; i < len(win->paint.texts); i++) {
+        const TextHit& hit = win->paint.texts[i];
+        if (StrEq(hit.text, want) && skip-- == 0) {
+            return &hit;
+        }
+    }
+    return nullptr;
+}
+
+// text_view.rs html_table_cells_follow_their_own_align.
+// Rust reads painted underlines. The hit recorded for each run is the box
+// the glyphs occupy once the cell aligns that box.
+static void HtmlTableCellsFollowTheirOwnAlign() {
+    const char* html =
+        "<table>"
+        "<tr><th>A wide header cell</th></tr>"
+        "<tr><td align=\"center\">ok</td></tr>"
+        "<tr><td align=\"middle\">ok</td></tr>"
+        "<tr><td align=\"RIGHT\">ok</td></tr>"
+        "<tr><td align=\"left\">ok</td></tr>"
+        "<tr><td>ok</td></tr>"
+        "</table>";
+    TswView v = TswOpen(html, TswContainer::Window, true);
+    v.Root()->width = 520;
+    TestDraw(v.win);
+    const TextHit* head = HitContaining(v.win, "A wide header cell");
+    const TextHit* center = HitExact(v.win, "ok", 0);
+    const TextHit* middle = HitExact(v.win, "ok", 1);
+    const TextHit* right = HitExact(v.win, "ok", 2);
+    const TextHit* left = HitExact(v.win, "ok", 3);
+    const TextHit* unset = HitExact(v.win, "ok", 4);
+    utassert(head && center && middle && right && left && unset);
+    if (head && center && middle && right && left && unset) {
+        utassert(fabsf(left->bounds.x - head->bounds.x) < 1.f);
+        utassert(fabsf(unset->bounds.x - head->bounds.x) < 1.f);
+        utassert(center->bounds.x > left->bounds.x + 1.f);
+        utassert(fabsf(middle->bounds.x - center->bounds.x) < 1.f);
+        float half = center->bounds.x - left->bounds.x;
+        float whole = right->bounds.x - left->bounds.x;
+        utassert(fabsf(whole - half * 2.f) < 1.f);
+        utassert(right->bounds.Right() > head->bounds.Right());
+    }
+    TswClose(&v);
+}
+
+// text_view.rs aligned_inline_flow_cells_place_and_select_each_line.
+static void AlignedInlineFlowCellsPlaceAndSelectEachLine() {
+    const char* aligns[] = {"center", "right"};
+    const float shares[] = {0.5f, 1.f};
+    for (int i = 0; i < 2; i++) {
+        TempStr html =
+            fmt("<table><tr><td align=\"%s\"><code>ab</code><br>a longer "
+                "line</td></tr></table>",
+                Str(aligns[i]));
+        TswView v = TswOpen(html.s, TswContainer::Window, true);
+        v.Root()->width = 520;
+        TestDraw(v.win);
+        const TextHit* shortHit = HitContaining(v.win, "ab");
+        const TextHit* longHit = HitContaining(v.win, "a longer line");
+        utassert(shortHit && longHit);
+        if (shortHit && longHit) {
+            float slack = longHit->bounds.w - shortHit->bounds.w;
+            utassert(slack > 20.f);
+            float offset = shortHit->bounds.x - longHit->bounds.x;
+            utassert(fabsf(offset - slack * shares[i]) < 8.f);
+
+            float y = shortHit->bounds.y + shortHit->bounds.h * 0.5f;
+            Point start = {shortHit->bounds.x + 0.1f, y};
+            Point end = {shortHit->bounds.Right() - 0.1f, y};
+            TestSimulateMouseDown(v.win, start);
+            TestDraw(v.win);
+            TestSimulateMouseMove(v.win, end, true);
+            TestDraw(v.win);
+            TestSimulateMouseUp(v.win, end);
+            TestDraw(v.win);
+            char buf[64];
+            int n = v.State()->SelectedText(v.win, buf, (int)sizeof(buf));
+            utassert(StrEq(Trimmed(buf, n), StrL("ab")));
+        }
+        TswClose(&v);
+    }
+}
+
 // a_dragged_selection_highlights_through_its_source_range.
 static void ADraggedSelectionHighlightsThroughItsSourceRange() {
     const char* markdown = "hello **world** and `code` &amp; more";
@@ -13396,6 +13487,8 @@ static void TestTextStateWindow() {
     TableDragFromACellStaysInThatCell();
     ACopiedTableKeepsAPipeInsideItsCellInAWindow();
     TableDragSelectsAlignedCellTextWhereItIsPainted();
+    HtmlTableCellsFollowTheirOwnAlign();
+    AlignedInlineFlowCellsPlaceAndSelectEachLine();
     ADraggedSelectionHighlightsThroughItsSourceRange();
     HtmlViewsConvertNoSource();
     ScrollingCodeBlockKeepsWheelFromTheList();
