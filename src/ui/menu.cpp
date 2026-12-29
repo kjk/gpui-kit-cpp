@@ -275,6 +275,10 @@ PopupMenu* PopupMenu::SetOpensOnCheckedItem(bool v) {
     opensOnCheckedItem = v;
     return this;
 }
+PopupMenu* PopupMenu::SetPicker() {
+    isPicker = true;
+    return this;
+}
 PopupMenu* PopupMenu::CheckSide(Side s) {
     checkSide = s;
     return this;
@@ -501,16 +505,16 @@ static void PopupMenuNoteRebuiltItems(PopupMenuState* s,
     VecClear(s->itemBounds);
 }
 
-// Highlight the checked item as the menu opens, so the arrow keys move from
+// Highlight the checked item as a picker opens, so the arrow keys move from
 // the current value.
 static void PopupMenuHighlightChecked(PopupMenuState* s,
                                       const ArenaVec<MenuItem>& items,
-                                      bool opensOnCheckedItem) {
+                                      bool opensOnCheckedItem, bool isPicker) {
     if (!s || !s->highlightsCheckedItem) {
         return;
     }
     s->highlightsCheckedItem = false;
-    if (!opensOnCheckedItem || s->selected >= 0) {
+    if (!opensOnCheckedItem || !isPicker || s->selected >= 0) {
         return;
     }
     for (int i = 0; i < len(items); i++) {
@@ -868,7 +872,9 @@ El* PopupMenu::IntoEl() {
         }
     }
     PopupMenuNoteRebuiltItems(s, items);
-    if (!filtering) PopupMenuHighlightChecked(s, items, opensOnCheckedItem);
+    if (!filtering) {
+        PopupMenuHighlightChecked(s, items, opensOnCheckedItem, isPicker);
+    }
     int selected = s ? s->selected : -1;
     // p_1().gap_y_0p5()
     El* rows = Div(a)
@@ -1122,6 +1128,9 @@ El* PopupMenu::IntoEl() {
             if (!opensOnCheckedItem) {
                 it.submenu->opensOnCheckedItem = false;
             }
+            if (isPicker) {
+                it.submenu->SetPicker();
+            }
             PopupMenuState* subState = it.submenu->state.Get(cx);
             if (subState && s) {
                 subState->parent = state;
@@ -1204,6 +1213,9 @@ El* DropdownMenu::IntoEl() {
     IdScope scope(cx, id);
     El* wrap = Div(a)->Id(id)->FlexCol();
     PopupMenuState* st = menu ? menu->state.Get(cx) : nullptr;
+    if (menu) {
+        menu->SetPicker();
+    }
     if (st && !st->triggerFocus.IsValid()) {
         st->triggerFocus = FocusHandleNew(cx);
     }
@@ -1709,9 +1721,10 @@ static bool PopupMenuSame(const PopupMenu* a, const PopupMenu* b) {
     if (!StrEq(a->id, b->id) || len(a->items) != len(b->items) ||
         a->scrollable != b->scrollable ||
         a->opensOnCheckedItem != b->opensOnCheckedItem ||
-        a->filterable != b->filterable || a->typeSelects != b->typeSelects ||
-        a->minW != b->minW || a->maxH != b->maxH || a->maxW != b->maxW ||
-        a->size != b->size || a->checkSide != b->checkSide ||
+        a->isPicker != b->isPicker || a->filterable != b->filterable ||
+        a->typeSelects != b->typeSelects || a->minW != b->minW ||
+        a->maxH != b->maxH || a->maxW != b->maxW || a->size != b->size ||
+        a->checkSide != b->checkSide ||
         a->externalLinkIcon != b->externalLinkIcon ||
         !SameCStr(a->actionContext, b->actionContext) ||
         !StrEq(a->accessibilityLabel, b->accessibilityLabel) ||

@@ -110,6 +110,11 @@ struct PopupMenu {
     // a check shows a toggle's state, so it opens on its first item instead,
     // and so do its submenus.
     bool opensOnCheckedItem = true;
+    // Whether the menu drops down from a button, as a picker of one value
+    // does. An application that shows a PopupMenu itself may use checks as
+    // toggles, where Enter would clear a highlighted one, so nothing is
+    // highlighted there.
+    bool isPicker = false;
     bool externalLinkIcon = true;
     // check_side: which edge a checked row's tick sits on.
     Side checkSide = Side::Left;
@@ -176,6 +181,10 @@ struct PopupMenu {
     // false: their checks show toggles rather than a current value. Their
     // submenus follow when the menu is drawn. Crate-private in Rust.
     PopupMenu* SetOpensOnCheckedItem(bool v);
+    // Set that the menu drops down from a button, so it opens with its
+    // checked item highlighted. Its submenus follow when the menu is drawn.
+    // Crate-private in Rust.
+    PopupMenu* SetPicker();
     PopupMenu* CheckSide(Side s);
     PopupMenu* ActionContext(const char* ctx);
     PopupMenu* ExternalLinkIcon(bool v);

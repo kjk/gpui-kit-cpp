@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "488c6c5059d419f02eb7d315e5cae64d7654da6e",
+  sha: "22b55897e8b672bd9fd04c8749a49303d61c4e6e",
   date: "2026-12-29",
-  subject: "input: Keep Replace from skipping the next match in a single line (#5275)",
+  subject: "menu: Highlight the checked item only when a dropdown opens (#5293)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

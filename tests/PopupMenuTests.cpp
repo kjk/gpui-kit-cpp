@@ -1869,6 +1869,7 @@ static void HomeAndEndSelectTheFirstAndLastItemsThatCanBeChosen() {
 struct FruitMenu {
     Entity<PopupMenuState> menu = {};
     bool opensOnCheckedItem = true;
+    bool picker = false;
 
     static El* Render(FruitMenu* self, Ctx* cx) {
         PopupMenu* menu = PopupMenu::New(cx, StrL("fruit"), self->menu)
@@ -1879,18 +1880,22 @@ struct FruitMenu {
                               ->MenuWithCheck(StrL("Cherry"), true)
                               ->MenuWithCheck(StrL("Blueberry"), false)
                               ->SetOpensOnCheckedItem(self->opensOnCheckedItem);
+        if (self->picker) {
+            menu->SetPicker();
+        }
         return Div(cx->a)->SizeFull()->Child(menu->IntoEl());
     }
 };
 
-// popup_menu.rs a_menu_that_opens_on_its_checked_item_highlights_it and
+// popup_menu.rs a_picker_that_opens_on_its_checked_item_highlights_it and
 // a_menu_of_commands_opens_with_nothing_highlighted.
-static void AMenuThatOpensOnItsCheckedItemHighlightsIt() {
+static void APickerThatOpensOnItsCheckedItemHighlightsIt() {
     for (bool commands : {false, true}) {
         App* app = TestAppNew();
         component::Init(app);
         auto root = EntityNew<FruitMenu>(app);
         root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+        root.Get(app)->picker = true;
         root.Get(app)->opensOnCheckedItem = !commands;
         PopupMenuState* menu = root.Get(app)->menu.Get(app);
         menu->open = true;
@@ -1904,6 +1909,72 @@ static void AMenuThatOpensOnItsCheckedItemHighlightsIt() {
         }
         TestAppFree(app);
     }
+}
+
+// popup_menu.rs a_menu_the_application_shows_opens_with_nothing_highlighted.
+static void AMenuTheApplicationShowsOpensWithNothingHighlighted() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<FruitMenu>(app);
+    root.Get(app)->menu = EntityNewState<PopupMenuState>(app);
+    PopupMenuState* menu = root.Get(app)->menu.Get(app);
+    menu->open = true;
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    TestDraw(win);
+    TestDraw(win);
+    utassert(menu->selected == -1);
+    TestSimulateKeystrokes(win, "down");
+    utassert(menu->selected == 0);
+    TestAppFree(app);
+}
+
+struct PickerRoot {
+    int picked[4] = {};
+    int nPicked = 0;
+
+    static void OnPick(PickerRoot* self, Ctx*, const ClickEvent*, int64_t ix) {
+        if (self->nPicked < 4) {
+            self->picked[self->nPicked++] = (int)ix;
+        }
+    }
+
+    static El* Render(PickerRoot*, Ctx* cx) {
+        PopupMenu* menu = PopupMenu::New(cx, StrL("sizes"));
+        const char* sizes[] = {"Small", "Medium", "Large"};
+        for (int i = 0; i < 3; i++) {
+            menu->MenuWithCheck(Str(sizes[i]), i == 1)
+                ->OnClick(Listen(cx, &PickerRoot::OnPick, i));
+        }
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(DropdownMenu::New(cx, StrL("size-drop"))
+                        ->Trigger(component::Button::New(cx, StrL("trigger"))
+                                      ->Label(StrL("Size"))
+                                      ->IntoEl()
+                                      ->W(100)
+                                      ->H(30))
+                        ->Menu(menu)
+                        ->IntoEl());
+    }
+};
+
+// dropdown_menu.rs a_dropdown_opens_with_its_checked_item_highlighted.
+static void ADropdownOpensWithItsCheckedItemHighlighted() {
+    App* app = TestAppNew();
+    component::Init(app);
+    auto root = EntityNew<PickerRoot>(app);
+    Window* win = TestWindowOpen(app, root, 320, 240);
+    const char* keys[] = {"enter", "down enter"};
+    for (int i = 0; i < 2; i++) {
+        TestDraw(win);
+        TestSimulateClick(win, {10, 10});
+        TestSimulateKeystrokes(win, keys[i]);
+    }
+    PickerRoot* self = root.Get(app);
+    utassert(self->nPicked == 2);
+    utassert(self->picked[0] == 1);
+    utassert(self->picked[1] == 2);
+    TestAppFree(app);
 }
 
 // popup_menu.rs typing_highlights_the_item_that_starts_with_the_letters.
@@ -3847,7 +3918,9 @@ void TestPopupMenu() {
     ALongMenuBuiltItemByItemScrolls();
     AShortScrollableMenuHasNoScrollRange();
     MenuSeparatorIsOneLineAtAnyRadius();
-    AMenuThatOpensOnItsCheckedItemHighlightsIt();
+    APickerThatOpensOnItsCheckedItemHighlightsIt();
+    AMenuTheApplicationShowsOpensWithNothingHighlighted();
+    ADropdownOpensWithItsCheckedItemHighlighted();
     TypingHighlightsTheItemThatStartsWithTheLetters();
     TypingHighlightsACustomItemByItsAccessibilityLabel();
     SpaceActivatesTheHighlightedItemUnlessLettersComeBeforeIt();

@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `488c6c5059d419f02eb7d315e5cae64d7654da6e`
-(2026-12-29, input: Keep Replace from skipping the next match in a
-single line (#5275)). Replace resumes at the caret the field left,
-so a single-line input that dropped a newline or a tab does not
-skip the following match. A refused edit continues from the end of
-the current match.
+Processed through `22b55897e8b672bd9fd04c8749a49303d61c4e6e`
+(2026-12-29, menu: Highlight the checked item only when a dropdown
+opens (#5293)). A dropdown and its submenus open with the checked
+item highlighted. A PopupMenu the application shows itself opens
+with nothing highlighted. A scrollable menu still opens scrolled
+to its checked item.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 
