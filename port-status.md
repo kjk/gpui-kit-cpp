@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6dc40321a6f6160129877e4441dbfb9a728d37e5`
-(2026-12-27, base: Add arrow-key roving focus to ToggleGroup (#5209)).
-A toggle group is one tab stop. The arrow keys, Home and End move focus
-between its toggles, and a toolbar around the group keeps the arrow keys.
+Processed through `4f5c92c3f1a341ba7929f2a6afd0499746a2cf09`
+(2026-12-27, chart: Introduce `ScatterChart` (#5211)).
+ScatterChart places each datum by an x and a y. A further series is
+another y over the same x, and a NaN leaves that series without a point.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 
@@ -873,9 +873,9 @@ Scroll` on `style.code_block`. A refinement here names no overflow field,
   closures receive is an item of what `Data(..)` gave the chart, or the
   chart's own number for the point (`ChartTooltipContent::Datum`,
   `src/ui/chart.h`).
-- **The series charts share one canvas.** Rust's area, line, bar, candlestick
-  and radar charts are each a `Plot` painted by `PlotElement` over gpui's
-  `canvas()`. Here they build one element, a gpui canvas (`CanvasEl`,
+- **The series charts share one canvas.** Rust's area, line, bar, candlestick,
+  radar and scatter charts are each a `Plot` painted by `PlotElement` over
+  gpui's `canvas()`. Here they build one element, a gpui canvas (`CanvasEl`,
   `src/gpui/gpui.h`) carrying a `ChartSeries`, which one painter draws
   (`src/ui/chart_paint.cpp`). `CanvasEl` takes the paint callback and its
   data; a canvas that needs `canvas()`'s prepaint half uses `El::prePaint`.

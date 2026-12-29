@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6dc40321a6f6160129877e4441dbfb9a728d37e5",
+  sha: "4f5c92c3f1a341ba7929f2a6afd0499746a2cf09",
   date: "2026-12-27",
-  subject: "base: Add arrow-key roving focus to ToggleGroup (#5209)",
+  subject: "chart: Introduce `ScatterChart` (#5211)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

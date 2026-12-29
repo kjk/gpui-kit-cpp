@@ -435,6 +435,113 @@ BarChart* BarChart::ValueTickCount(int count) {
     return this;
 }
 
+// scatter_chart.rs series_fill: chart_2, chart_4, chart_1, chart_5, chart_3.
+static Rgba ScatterPalette(const Theme& th, int ix) {
+    const Rgba palette[] = {th.chart2, th.chart4, th.chart1, th.chart5,
+                            th.chart3};
+    return palette[ix % 5];
+}
+
+ScatterChart* ScatterChart::New(Ctx* cx, const float* xs, const float* ys,
+                                int n, const char* file, int line) {
+    ScatterChart* c = ArenaNew<ScatterChart>(cx->a);
+    c->a = cx->a;
+    c->cx = cx;
+    c->id = ChartCallerId(cx, file, line);
+    c->xs = xs;
+    c->ys = ys;
+    c->n = n;
+    c->fill = ScatterPalette(ThemeNow(cx->app), 0);
+    c->hasFill = true;
+    return c;
+}
+
+ScatterChart* ScatterChart::Y(const float* v) {
+    ChartSeriesExtra series = {};
+    series.ys = v;
+    series.stroke = ScatterPalette(ThemeNow(cx->app), len(more) + 1);
+    more.Append(a, series);
+    return this;
+}
+
+ScatterChart* ScatterChart::Fill(Rgba c) {
+    if (len(more) > 0) {
+        more[len(more) - 1].stroke = c;
+    } else {
+        fill = c;
+        hasFill = true;
+    }
+    return this;
+}
+
+ScatterChart* ScatterChart::Name(Str name) {
+    if (len(more) > 0) {
+        more[len(more) - 1].name = name;
+    } else {
+        tooltipName = name;
+    }
+    return this;
+}
+
+ScatterChart* ScatterChart::YAxis(bool on) {
+    yAxis = on;
+    return this;
+}
+
+ScatterChart* ScatterChart::XDomain(float min, float max) {
+    hasXDomain = true;
+    xDomainMin = min;
+    xDomainMax = max;
+    return this;
+}
+
+ScatterChart* ScatterChart::YDomain(float min, float max) {
+    hasYDomain = true;
+    yDomainMin = min;
+    yDomainMax = max;
+    return this;
+}
+
+ScatterChart* ScatterChart::XTickFormat(ChartTickFormatFn format, void* user) {
+    xTickFormat = format;
+    xTickFormatUser = user;
+    return this;
+}
+
+ScatterChart* ScatterChart::YTickFormat(ChartTickFormatFn format, void* user) {
+    yTickFormat = format;
+    yTickFormatUser = user;
+    return this;
+}
+
+El* ScatterChart::IntoEl() {
+    Rgba none = {0, 0, 0, 0};
+    El* e = ApplyPlotAccessibility(ChartEl(a, ys, n, fill, none, none, 1));
+    ChartSeries* chart = ChartOf(e);
+    chart->kind = ChartKind::Scatter;
+    chart->xs = xs;
+    chart->stroke = fill;
+    chart->more = more.Flatten(a);
+    chart->nMore = len(more);
+    chart->yAxis = yAxis;
+    chart->yTickCount = 5;
+    chart->gridColumns = 4;
+    chart->yPaddingTop = 0;
+    chart->yPaddingBottom = 0;
+    chart->pinnedXDomain = hasXDomain;
+    chart->xDomainMin = xDomainMin;
+    chart->xDomainMax = xDomainMax;
+    chart->pinnedDomain = hasYDomain;
+    chart->domainMin = yDomainMin;
+    chart->domainMax = yDomainMax;
+    chart->xTickFormat = xTickFormat;
+    chart->xTickFormatUser = xTickFormatUser;
+    chart->tickFormat = yTickFormat;
+    chart->tickFormatUser = yTickFormatUser;
+    ChartApplyIdentity(chart, *this, interactive);
+    return e;
+}
+
 CandlestickChart* CandlestickChart::New(Ctx* cx, const float* opens,
                                         const float* highs, const float* lows,
                                         const float* closes, int n,

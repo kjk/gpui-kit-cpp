@@ -118,6 +118,21 @@ static Str MoneyTick(Arena* a, double value, void*) {
     return StrDup(a, fmt("%s$%.0f", sign, mag));
 }
 
+// compact, as a scatter chart's tick format.
+static Str CompactTick(Arena* a, double value, void*) {
+    double mag = value < 0 ? -value : value;
+    if (mag >= 1000000.0) {
+        return StrDup(a, fmt("%.1fM", value / 1000000.0));
+    }
+    if (mag >= 10000.0) {
+        return StrDup(a, fmt("%.0fK", value / 1000.0));
+    }
+    if (mag >= 1000.0) {
+        return StrDup(a, fmt("%.1fK", value / 1000.0));
+    }
+    return StrDup(a, fmt("%.0f", value));
+}
+
 // tooltip_value(|_, value| money(value)): a tooltip row's value in money.
 static Str MoneyValue(Arena* a, const void*, int, double value, void*) {
     return MoneyTick(a, value, nullptr);
@@ -564,6 +579,41 @@ struct MetricDatum {
     float revenue = 0;
     float lastYear = 0;
 };
+
+// One month of the scatter of orders against sessions.
+struct ScatterMetric {
+    const char* month = nullptr;
+    float sessions = 0;
+};
+
+// One session of the scatter of daily range against the day's move.
+struct ScatterSession {
+    const char* date = nullptr;
+    float change = 0;
+};
+
+// tooltip_title(|d| format!("{}, {} sessions", d.month, compact(d.sessions))).
+static Str ScatterSessionsTitle(Arena* a, const void* d, void*) {
+    const auto* m = (const ScatterMetric*)d;
+    Str sessions = CompactTick(a, m->sessions, nullptr);
+    return StrDup(a, fmt("%s, %s sessions", Str(m->month), sessions));
+}
+
+// tooltip_title(|d| format!("{}, {:+.2}%", d.date, change(d))).
+static Str ScatterSessionTitle(Arena* a, const void* d, void*) {
+    const auto* s = (const ScatterSession*)d;
+    return StrDup(a, fmt("%s, %+.2f%%", Str(s->date), (double)s->change));
+}
+
+// x_tick_format / y_tick_format(|value| format!("{value:.0}%")).
+static Str PercentTick(Arena* a, double value, void*) {
+    return StrDup(a, fmt("%.0f%%", value));
+}
+
+// tooltip_value(|_, _, value| format!("{value:.2}%")).
+static Str PercentValue(Arena* a, const void*, int, double value, void*) {
+    return StrDup(a, fmt("%.2f%%", value));
+}
 
 static El* RevenueVsLastYear(Ctx* cx, const void* d, void*) {
     Arena* a = cx->a;
@@ -1282,6 +1332,93 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
         }
 
         case 34: {
+            // Orders against sessions, one dot a month, on axes that start
+            // away from zero.
+            int busiest = 0;
+            for (int i = 1; i < kMetricCount; i++) {
+                if (kMetricSessions[i] > kMetricSessions[busiest]) {
+                    busiest = i;
+                }
+            }
+            auto* data = (ScatterMetric*)Alloc(
+                a, (int)sizeof(ScatterMetric) * kMetricCount);
+            for (int i = 0; i < kMetricCount; i++) {
+                data[i] = {kMetricMonth[i], kMetricSessions[i]};
+            }
+            return ChartCard(
+                cx, "Orders by Sessions", "2025, a dot per month",
+                component::ScatterChart::New(cx, kMetricSessions, kMetricOrders,
+                                             kMetricCount)
+                    ->Name(StrL("Orders"))
+                    ->XDomain(25000.f, 45000.f)
+                    ->YDomain(1400.f, 2200.f)
+                    ->YAxis(true)
+                    ->XTickFormat(&CompactTick)
+                    ->YTickFormat(&CompactTick)
+                    ->Data(data)
+                    ->TooltipTitle(&ScatterSessionsTitle)
+                    ->Id(StrL("scatter-chart"))
+                    ->IntoEl()
+                    ->W(kFill)
+                    ->H(kFill),
+                false,
+                StoryFmt(cx, "%s had the most sessions and %s orders",
+                         kMetricMonth[busiest],
+                         Compact(cx, kMetricOrders[busiest]))
+                    .s,
+                "Neither axis starts at zero");
+        }
+
+        case 35: {
+            // A session is in one series and has no point in the other.
+            float* change =
+                (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
+            float* up = (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
+            float* down =
+                (float*)Alloc(a, (int)sizeof(float) * kStockPriceCount);
+            auto* data = (ScatterSession*)Alloc(
+                a, (int)sizeof(ScatterSession) * kStockPriceCount);
+            int rising = 0;
+            for (int i = 0; i < kStockPriceCount; i++) {
+                float move = ChangePercent(kStockClose[i], kStockOpen[i]);
+                float range =
+                    (kStockHigh[i] - kStockLow[i]) / kStockOpen[i] * 100.f;
+                change[i] = move;
+                up[i] = move >= 0 ? range : NAN;
+                down[i] = move < 0 ? range : NAN;
+                data[i] = {kStockDate[i], move};
+                if (move >= 0) {
+                    rising++;
+                }
+            }
+            const ChartLegend legend[] = {{th.chartBullish, "Up"},
+                                          {th.chartBearish, "Down"}};
+            return ChartCard(
+                cx, "Daily Move and Range", "ACME, a dot per session",
+                component::ScatterChart::New(cx, change, up, kStockPriceCount)
+                    ->Fill(th.chartBullish)
+                    ->Name(StrL("Range"))
+                    ->Y(down)
+                    ->Fill(th.chartBearish)
+                    ->Name(StrL("Range"))
+                    ->YAxis(true)
+                    ->XTickFormat(&PercentTick)
+                    ->YTickFormat(&PercentTick)
+                    ->Data(data)
+                    ->TooltipTitle(&ScatterSessionTitle)
+                    ->TooltipValue(&PercentValue)
+                    ->Id(StrL("scatter-chart-multiple"))
+                    ->IntoEl()
+                    ->W(kFill)
+                    ->H(kFill),
+                false,
+                StoryFmt(cx, "%d of %d sessions closed up", rising,
+                         kStockPriceCount)
+                    .s,
+                "High to low against open to close", legend, 2);
+        }
+
+        case 36: {
             // The candlesticks, off stock-prices.json. Forty sessions do not
             // fit forty labels, so every card thins them.
             return ChartCard(cx, "Candlestick Chart",
@@ -1299,7 +1436,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                              false);
         }
 
-        case 35: {
+        case 37: {
             // Averages of the last 5 and 20 closes, with no price before the
             // session that completes the first one.
             float* sma5 =
@@ -1330,9 +1467,9 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 "The averages start on sessions 5 and 20", legend, 2);
         }
 
-        case 36:
-        case 37:
-        case 38: {
+        case 38:
+        case 39:
+        case 40: {
             // body_width_ratio: half a band, then the whole of it.
             struct CandleCard {
                 const char* title;
@@ -1344,7 +1481,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                 {"Candlestick Chart - Wide", 1.0f, 5},
                 {"Candlestick Chart - Tick Margin", 0.8f, 10},
             };
-            const CandleCard& cc = kCandles[index - 36];
+            const CandleCard& cc = kCandles[index - 38];
             {
                 return ChartCard(cx, cc.title,
                                  component::CandlestickChart::New(
@@ -1363,8 +1500,8 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
             }
         }
 
-        case 39:
-        case 40: {
+        case 41:
+        case 42: {
             // The two TSLA income statements, each a sankey of its own. A sqrt
             // value scale keeps the revenue flow from dwarfing the small profit
             // and expense ones, and the nodes carry the fixture's own colours.
@@ -1372,7 +1509,7 @@ static El* RenderChartCard(Ctx* cx, ChartStory* self, int index) {
                                                                kTsla1Nodes};
             const TslaLink* kTslaLinks[kTslaStatementCount] = {kTsla0Links,
                                                                kTsla1Links};
-            int st = index - 39;
+            int st = index - 41;
             {
                 component::SankeyChart* sk =
                     component::SankeyChart::New(cx)
@@ -1441,14 +1578,15 @@ El* ChartStory::Render(ChartStory* self, Ctx* cx) {
         int first;
         int count;
     };
-    // Nine fixed fixture sections; separators are rows in the same list.
-    const int sectionCounts[] = {1, 4, 4, 2, 15, 4, 4, 5, kTslaStatementCount};
-    constexpr int kMaxRows = 39 + kTslaStatementCount + 7;
+    // Ten fixed fixture sections; separators are rows in the same list.
+    const int sectionCounts[] = {1, 4, 4, 2, 15,
+                                 4, 4, 2, 5, kTslaStatementCount};
+    constexpr int kMaxRows = 41 + kTslaStatementCount + 8;
     Row rows[kMaxRows];
     float sizes[kMaxRows];
     int count = 0;
     int card = 0;
-    for (int section = 0; section < 9; section++) {
+    for (int section = 0; section < 10; section++) {
         if (section >= 2) {
             rows[count] = {-1, 0};
             sizes[count++] = 1 + 16;

@@ -1,4 +1,5 @@
-/* crates/ui/src/chart/{radar,sankey}_chart.rs: public label values. */
+/* crates/ui/src/chart/{radar,sankey,scatter}_chart.rs: public label values
+   and scatter placement. */
 
 #include "Test.h"
 
@@ -2528,6 +2529,377 @@ static void ATickAtZeroNeverReadsMinusZero() {
     ArenaDelete(a);
 }
 
+// scatter_chart.rs: a 100x100 plot, above the x-axis labels.
+static const float kScatterPlot = 100.f;
+
+static bool ScatterNear(float a, float b) {
+    return fabsf(a - b) < 0.05f;
+}
+
+static ChartSeries ScatterOf(const float* xs, const float* ys, int n) {
+    ChartSeries c;
+    c.kind = ChartKind::Scatter;
+    c.xs = xs;
+    c.ys = ys;
+    c.n = n;
+    c.yTickCount = 5;
+    c.gridColumns = 4;
+    return c;
+}
+
+static int ScatterDrawn(const ChartSeries& c, float plotLeft, float width,
+                        float* outX, float* outY, int cap) {
+    int n = 0;
+    int seriesN = 1 + c.nMore;
+    for (int i = 0; i < c.n; i++) {
+        for (int s = 0; s < seriesN; s++) {
+            float x = 0;
+            float y = 0;
+            if (!ChartScatterPlace(c, i, s, width, kScatterPlot, plotLeft, &x,
+                                   &y)) {
+                continue;
+            }
+            if (n < cap) {
+                outX[n] = x;
+                outY[n] = y;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+
+static Str ScatterMsTick(Arena* a, double value, void*) {
+    return StrDup(a, fmt("%gms", value));
+}
+
+static Str ScatterPctTick(Arena* a, double value, void*) {
+    return StrDup(a, fmt("%g%%", value));
+}
+
+static Str ScatterHashTitle(Arena* a, const void* d, void*) {
+    return StrDup(a, fmt("#%g", (double)*(const float*)d));
+}
+
+static Str ScatterRowValue(Arena* a, const void*, int row, double value,
+                           void*) {
+    return StrDup(a, fmt("%d: %g", row, value));
+}
+
+// scatter_chart.rs test_scatter_chart_builder.
+static void TestScatterChartBuilder() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float xs[1] = {1};
+    float ys[1] = {2};
+    float twice[1] = {4};
+    Rgba red = Rgb(255, 0, 0);
+    ScatterChart* chart = ScatterChart::New(&cx, xs, ys, 1)
+                              ->Fill(red)
+                              ->Name(StrL("Desktop"))
+                              ->Y(twice)
+                              ->Name(StrL("Mobile"))
+                              ->YAxis(true)
+                              ->XDomain(0, 10)
+                              ->YDomain(-5, 5)
+                              ->XTickFormat(&ScatterMsTick)
+                              ->YTickFormat(&ScatterPctTick)
+                              ->TooltipTitle(&ScatterHashTitle)
+                              ->TooltipValue(&ScatterRowValue)
+                              ->AccessibilityLabel(StrL("Latency by load"))
+                              ->Interactive(false)
+                              ->Id(StrL("scatter"));
+    utassert(StrEq(chart->tooltipName, StrL("Desktop")));
+    utassert(ChartColorEq(chart->fill, red));
+    utassert(len(chart->more) == 1);
+    utassert(StrEq(chart->more[0].name, StrL("Mobile")));
+    utassert(chart->yAxis);
+    utassert(chart->hasXDomain && chart->xDomainMin == 0 &&
+             chart->xDomainMax == 10);
+    utassert(chart->hasYDomain && chart->yDomainMin == -5 &&
+             chart->yDomainMax == 5);
+    utassert(StrEq(chart->xTickFormat(a, 1, nullptr), StrL("1ms")));
+    utassert(StrEq(chart->yTickFormat(a, 1, nullptr), StrL("1%")));
+    utassert(!chart->interactive);
+    El* root = chart->IntoEl();
+    const ChartSeries* series = ChartOf(root);
+    utassert(series && series->kind == ChartKind::Scatter);
+    utassert(series->pinnedXDomain && series->xDomainMin == 0 &&
+             series->xDomainMax == 10);
+    utassert(series->pinnedDomain && series->domainMin == -5 &&
+             series->domainMax == 5);
+    utassert(series->yAxis && series->yTickCount == 5 &&
+             series->gridColumns == 4);
+    utassert(series->nMore == 1 && StrEq(series->more[0].name, StrL("Mobile")));
+    utassert(StrEq(series->name, StrL("Desktop")));
+    utassert(!series->tooltip);
+    utassert(series->id == IdFoldName(cx.path, StrL("scatter")));
+    utassert(root->accessibility.role == AccessibilityRole::Image);
+    utassert(StrEq(root->accessibility.label, StrL("Latency by load")));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// scatter_chart.rs both_axes_fit_the_points_from_zero_to_a_round_number.
+static void BothAxesFitThePointsFromZeroToARoundNumber() {
+    float xs[2] = {87, 50};
+    float ys[2] = {1500, 500};
+    ChartSeries c = ScatterOf(xs, ys, 2);
+    float px[2];
+    float py[2];
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 2) == 2);
+    utassert(ScatterNear(px[0], 87) && ScatterNear(py[0], 25));
+    utassert(ScatterNear(px[1], 50) && ScatterNear(py[1], 75));
+
+    float xLo = 0;
+    float xHi = 0;
+    float yLo = 0;
+    float yHi = 0;
+    ChartScatterDomain(c, &xLo, &xHi, &yLo, &yHi);
+    ChartValueExtent x = {xLo, xHi, 0, kScatterPlot};
+    ChartValueExtent y = {yLo, yHi, kScatterPlot, 0};
+    utassert(ScatterNear((float)x.ValueAt(0), 0) &&
+             ScatterNear((float)x.ValueAt(25), 25) &&
+             ScatterNear((float)x.ValueAt(100), 100));
+    utassert(ScatterNear((float)y.ValueAt(0), 2000) &&
+             ScatterNear((float)y.ValueAt(25), 1500) &&
+             ScatterNear((float)y.ValueAt(100), 0));
+    Arena* a = ArenaNew();
+    const char* texts[] = {"0", "25", "50", "75", "100"};
+    for (int i = 0; i < 5; i++) {
+        float tick = kScatterPlot * (float)i / 4.f;
+        utassert(StrEq(ChartFormatTick(a, x.ValueAt(tick)), Str(texts[i])));
+    }
+    ArenaDelete(a);
+}
+
+// scatter_chart.rs values_on_both_sides_of_zero_keep_their_side.
+static void ValuesOnBothSidesOfZeroKeepTheirSide() {
+    float xs[2] = {-20, 20};
+    float ys[2] = {-1, 1};
+    ChartSeries c = ScatterOf(xs, ys, 2);
+    float px[2];
+    float py[2];
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 2) == 2);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+    utassert(ScatterNear(px[1], 100) && ScatterNear(py[1], 0));
+}
+
+// scatter_chart.rs a_pinned_axis_leaves_out_the_points_outside_it.
+static void APinnedAxisLeavesOutThePointsOutsideIt() {
+    float xs[4] = {149, 150, 175, 200};
+    float ys[4] = {9000, 0, 1, 4};
+    ChartSeries c = ScatterOf(xs, ys, 4);
+    c.pinnedXDomain = true;
+    c.xDomainMin = 150;
+    c.xDomainMax = 200;
+    float px[4];
+    float py[4];
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 4) == 3);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+    utassert(ScatterNear(px[1], 50) && ScatterNear(py[1], 75));
+    utassert(ScatterNear(px[2], 100) && ScatterNear(py[2], 0));
+
+    c.pinnedDomain = true;
+    c.domainMin = 0;
+    c.domainMax = 2;
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 4) == 2);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+    utassert(ScatterNear(px[1], 50) && ScatterNear(py[1], 50));
+
+    c.xDomainMin = 175;
+    c.xDomainMax = 175;
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 4) == 0);
+}
+
+// scatter_chart.rs the_x_scale_starts_past_the_y_axis_gutter.
+static void TheXScaleStartsPastTheYAxisGutter() {
+    float xs[2] = {0, 100};
+    float ys[2] = {0, 100};
+    ChartSeries c = ScatterOf(xs, ys, 2);
+    c.yAxis = true;
+    float px[2];
+    float py[2];
+    utassert(ScatterDrawn(c, 40, 60, px, py, 2) == 2);
+    utassert(ScatterNear(px[0], 40) && ScatterNear(py[0], 100));
+    utassert(ScatterNear(px[1], 100) && ScatterNear(py[1], 0));
+}
+
+// scatter_chart.rs one_point_is_drawn_wherever_it_is.
+static void OnePointIsDrawnWhereverItIs() {
+    float x4[1] = {4};
+    float y8[1] = {8};
+    float z[1] = {0};
+    float nx[1] = {-4};
+    float ny[1] = {-8};
+    float px[1];
+    float py[1];
+    utassert(ScatterDrawn(ScatterOf(x4, y8, 1), 0, kScatterPlot, px, py, 1) ==
+             1);
+    utassert(ScatterNear(px[0], 100) && ScatterNear(py[0], 0));
+    utassert(ScatterDrawn(ScatterOf(z, z, 1), 0, kScatterPlot, px, py, 1) == 1);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+    utassert(ScatterDrawn(ScatterOf(z, y8, 1), 0, kScatterPlot, px, py, 1) ==
+             1);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 0));
+    utassert(ScatterDrawn(ScatterOf(nx, ny, 1), 0, kScatterPlot, px, py, 1) ==
+             1);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+}
+
+// scatter_chart.rs values_that_are_not_finite_are_left_out.
+static void ScatterValuesThatAreNotFiniteAreLeftOut() {
+    float xs[6] = {NAN, 50, 9000, INFINITY, 100, 9000};
+    float ys[6] = {9000, 50, NAN, 9000, 100, -INFINITY};
+    ChartSeries c = ScatterOf(xs, ys, 6);
+    float px[2];
+    float py[2];
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 2) == 2);
+    utassert(ScatterNear(px[0], 50) && ScatterNear(py[0], 50));
+    utassert(ScatterNear(px[1], 100) && ScatterNear(py[1], 0));
+}
+
+// scatter_chart.rs hover_finds_the_nearest_point_within_reach.
+static void HoverFindsTheNearestPointWithinReach() {
+    float xs[4] = {50, 50, 56.25f, 100};
+    float ys[4] = {0, 100, 100, 50};
+    ChartSeries c = ScatterOf(xs, ys, 4);
+    int index = -1;
+    utassert(ChartScatterHover(c, 50, 96, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 0);
+    utassert(ChartScatterHover(c, 51, 2, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 1);
+    utassert(ChartScatterHover(c, 55, 2, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 2);
+    utassert(ChartScatterHover(c, 90, 50, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 3);
+    utassert(!ChartScatterHover(c, 89, 50, kScatterPlot, kScatterPlot, 0,
+                                &index, nullptr, nullptr));
+    utassert(!ChartScatterHover(c, 50, 50, kScatterPlot, kScatterPlot, 0,
+                                &index, nullptr, nullptr));
+}
+
+// scatter_chart.rs hover_takes_the_point_on_top.
+static void HoverTakesThePointOnTop() {
+    float xs[3] = {50, 50, 100};
+    float ys[3] = {50, 50, 100};
+    ChartSeries c = ScatterOf(xs, ys, 3);
+    int index = -1;
+    utassert(ChartScatterHover(c, 50, 50, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 1);
+}
+
+// scatter_chart.rs a_missing_point_keeps_the_next_series_index.
+static void AMissingPointKeepsTheNextSeriesIndex() {
+    float xs[2] = {50, 100};
+    float ys[2] = {NAN, 100};
+    float moreY[2] = {50, 100};
+    ChartSeriesExtra extra;
+    extra.ys = moreY;
+    ChartSeries c = ScatterOf(xs, ys, 2);
+    c.more = &extra;
+    c.nMore = 1;
+    float x = 0;
+    float y = 0;
+    utassert(
+        !ChartScatterPlace(c, 0, 0, kScatterPlot, kScatterPlot, 0, &x, &y));
+    utassert(ChartScatterPlace(c, 0, 1, kScatterPlot, kScatterPlot, 0, &x, &y));
+    int index = -1;
+    utassert(ChartScatterHover(c, 50, 50, kScatterPlot, kScatterPlot, 0, &index,
+                               nullptr, nullptr) &&
+             index == 0);
+    int dots = 0;
+    for (int s = 0; s < 2; s++) {
+        if (ChartScatterPlace(c, 0, s, kScatterPlot, kScatterPlot, 0, &x, &y)) {
+            dots++;
+        }
+    }
+    utassert(dots == 1);
+}
+
+// scatter_chart.rs series_take_the_theme_colors_in_turn.
+static void SeriesTakeTheThemeColorsInTurn() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float ys[1] = {1};
+    ScatterChart* chart = ScatterChart::New(&cx, ys, ys, 0);
+    for (int i = 0; i < 5; i++) {
+        chart->Y(ys);
+    }
+    El* root = chart->IntoEl();
+    const ChartSeries* series = ChartOf(root);
+    const Theme& th = ThemeNow(&app);
+    Rgba colors[6];
+    colors[0] = series->stroke;
+    for (int i = 0; i < series->nMore; i++) {
+        colors[i + 1] = series->more[i].stroke;
+    }
+    utassert(ChartColorEq(colors[0], th.chart2));
+    utassert(ChartColorEq(colors[5], colors[0]));
+    bool distinct = true;
+    for (int i = 0; i < 5; i++) {
+        for (int j = 0; j < i; j++) {
+            if (ChartColorEq(colors[i], colors[j])) {
+                distinct = false;
+            }
+        }
+    }
+    utassert(distinct);
+    Rgba red = Rgb(255, 0, 0);
+    chart->Fill(red);
+    root = chart->IntoEl();
+    series = ChartOf(root);
+    utassert(ChartColorEq(series->more[4].stroke, red));
+    utassert(ChartColorEq(series->more[3].stroke, colors[4]));
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// scatter_chart.rs dots_are_painted_on_their_points: each point is one 8px
+// dot centered on where the scales put it. The paint path is DrawScatterChart;
+// the places are the seam.
+static void DotsArePaintedOnTheirPoints() {
+    float xs[4] = {0, 50, NAN, 100};
+    float ys[4] = {0, 100, 1, 50};
+    ChartSeries c = ScatterOf(xs, ys, 4);
+    float px[3];
+    float py[3];
+    utassert(ScatterDrawn(c, 0, kScatterPlot, px, py, 3) == 3);
+    utassert(ScatterNear(px[0], 0) && ScatterNear(py[0], 100));
+    utassert(ScatterNear(px[1], 50) && ScatterNear(py[1], 0));
+    utassert(ScatterNear(px[2], 100) && ScatterNear(py[2], 50));
+    utassertnear(kChartHoverDotSize, 8);
+}
+
+// scatter_chart.rs a_chart_without_points_paints_no_dots.
+static void AChartWithoutPointsPaintsNoDots() {
+    ChartSeries empty = ScatterOf(nullptr, nullptr, 0);
+    empty.yAxis = true;
+    float px[1];
+    float py[1];
+    utassert(ScatterDrawn(empty, 0, kScatterPlot, px, py, 1) == 0);
+    int index = -1;
+    utassert(!ChartScatterHover(empty, 50, 50, kScatterPlot, kScatterPlot, 0,
+                                &index, nullptr, nullptr));
+    float xLo = 0;
+    float xHi = 0;
+    ChartScatterDomain(empty, &xLo, &xHi, nullptr, nullptr);
+    utassert(xHi > xLo);
+}
+
 void TestChart() {
     TestSuite("chart labels");
     ATickAtZeroNeverReadsMinusZero();
@@ -2596,4 +2968,18 @@ void TestChart() {
     BarsFadeByTheirDistanceFromTheHoveredOne();
     DegenerateRadialBarsPaintWithoutPanicking();
     ALabelledChartIsAnImageNamedByItsLabel();
+    TestSuite("scatter chart");
+    TestScatterChartBuilder();
+    BothAxesFitThePointsFromZeroToARoundNumber();
+    ValuesOnBothSidesOfZeroKeepTheirSide();
+    APinnedAxisLeavesOutThePointsOutsideIt();
+    TheXScaleStartsPastTheYAxisGutter();
+    OnePointIsDrawnWhereverItIs();
+    ScatterValuesThatAreNotFiniteAreLeftOut();
+    HoverFindsTheNearestPointWithinReach();
+    HoverTakesThePointOnTop();
+    AMissingPointKeepsTheNextSeriesIndex();
+    SeriesTakeTheThemeColorsInTurn();
+    DotsArePaintedOnTheirPoints();
+    AChartWithoutPointsPaintsNoDots();
 }

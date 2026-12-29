@@ -1,10 +1,11 @@
 /* The series charts' element — crates/ui/src/chart
 
-   AreaChart, LineChart, BarChart, CandlestickChart and RadarChart build one
-   element: a gpui canvas (CanvasEl) carrying a ChartSeries, which DrawChart
-   paints — the axes, the grid, the marks and, for a chart that takes the
-   pointer, the hover overlay. Rust's charts are Plot implementations that
-   PlotElement paints over gpui's canvas; gpui itself has no chart. */
+   AreaChart, LineChart, BarChart, CandlestickChart, RadarChart and
+   ScatterChart build one element: a gpui canvas (CanvasEl) carrying a
+   ChartSeries, which DrawChart paints — the axes, the grid, the marks and,
+   for a chart that takes the pointer, the hover overlay. Rust's charts are
+   Plot implementations that PlotElement paints over gpui's canvas; gpui
+   itself has no chart. */
 
 #include "ui/chart.h"
 #include "ui/plot.h"
@@ -455,6 +456,455 @@ static int ChartSeriesTooltipRows(const ChartSeries& c, int index,
     return nRows;
 }
 
+// scatter_chart.rs drawn_value: finite, and inside a pinned domain.
+static bool ScatterDrawnValue(float value, bool pinned, float lo, float hi) {
+    if (!isfinite(value)) {
+        return false;
+    }
+    return !pinned || (value >= lo && value <= hi);
+}
+
+static const float* ScatterSeriesY(const ChartSeries& c, int series) {
+    return series <= 0
+               ? c.ys
+               : (series - 1 < c.nMore ? c.more[series - 1].ys : nullptr);
+}
+
+static Rgba ScatterSeriesFill(const ChartSeries& c, int series) {
+    return series <= 0
+               ? c.stroke
+               : (series - 1 < c.nMore ? c.more[series - 1].stroke : c.stroke);
+}
+
+static Str ScatterSeriesName(const ChartSeries& c, int series) {
+    return series <= 0
+               ? c.name
+               : (series - 1 < c.nMore ? c.more[series - 1].name : Str{});
+}
+
+// A point is drawn only when both of its axes have a place.
+static bool ScatterPointDrawn(const ChartSeries& c, int index, int series,
+                              float* x, float* y) {
+    const float* ys = ScatterSeriesY(c, series);
+    if (!c.xs || !ys || index < 0 || index >= c.n) {
+        return false;
+    }
+    float xv = c.xs[index];
+    float yv = ys[index];
+    if (!ScatterDrawnValue(xv, c.pinnedXDomain, c.xDomainMin, c.xDomainMax) ||
+        !ScatterDrawnValue(yv, c.pinnedDomain, c.domainMin, c.domainMax)) {
+        return false;
+    }
+    if (x) {
+        *x = xv;
+    }
+    if (y) {
+        *y = yv;
+    }
+    return true;
+}
+
+void ChartScatterDomain(const ChartSeries& c, float* xLo, float* xHi,
+                        float* yLo, float* yHi) {
+    float x0 = 0;
+    float x1 = 0;
+    float y0 = 0;
+    float y1 = 0;
+    bool seen = false;
+    int seriesN = 1 + c.nMore;
+    for (int i = 0; i < c.n; i++) {
+        for (int s = 0; s < seriesN; s++) {
+            float xv = 0;
+            float yv = 0;
+            if (!ScatterPointDrawn(c, i, s, &xv, &yv)) {
+                continue;
+            }
+            if (!seen || xv < x0) {
+                x0 = xv;
+            }
+            if (!seen || xv > x1) {
+                x1 = xv;
+            }
+            if (!seen || yv < y0) {
+                y0 = yv;
+            }
+            if (!seen || yv > y1) {
+                y1 = yv;
+            }
+            seen = true;
+        }
+    }
+    if (c.pinnedXDomain) {
+        x0 = c.xDomainMin;
+        x1 = c.xDomainMax;
+    } else {
+        if (x0 > 0) {
+            x0 = 0;
+        }
+        if (x1 < 0) {
+            x1 = 0;
+        }
+        NiceBarValueExtent(&x0, &x1, 5);
+    }
+    if (c.pinnedDomain) {
+        y0 = c.domainMin;
+        y1 = c.domainMax;
+    } else {
+        if (y0 > 0) {
+            y0 = 0;
+        }
+        if (y1 < 0) {
+            y1 = 0;
+        }
+        NiceBarValueExtent(&y0, &y1, 5);
+    }
+    if (xLo) {
+        *xLo = x0;
+    }
+    if (xHi) {
+        *xHi = x1;
+    }
+    if (yLo) {
+        *yLo = y0;
+    }
+    if (yHi) {
+        *yHi = y1;
+    }
+}
+
+static bool ScatterScales(const ChartSeries& c, float width, float height,
+                          float plotLeft, ScaleLinear* xScale,
+                          ScaleLinear* yScale, ChartValueExtent* xExtent,
+                          ChartValueExtent* yExtent) {
+    float xLo = 0;
+    float xHi = 0;
+    float yLo = 0;
+    float yHi = 0;
+    ChartScatterDomain(c, &xLo, &xHi, &yLo, &yHi);
+    const float xDomain[2] = {xLo, xHi};
+    const float yDomain[2] = {yLo, yHi};
+    const float xRange[2] = {plotLeft, plotLeft + width};
+    const float yRange[2] = {height, 0};
+    if (xScale) {
+        *xScale = ScaleLinear::New(xDomain, 2, xRange, 2);
+    }
+    if (yScale) {
+        *yScale = ScaleLinear::New(yDomain, 2, yRange, 2);
+    }
+    if (xExtent) {
+        xExtent->lo = xLo;
+        xExtent->hi = xHi;
+        xExtent->bottom = xRange[0];
+        xExtent->top = xRange[1];
+    }
+    if (yExtent) {
+        yExtent->lo = yLo;
+        yExtent->hi = yHi;
+        yExtent->bottom = yRange[0];
+        yExtent->top = yRange[1];
+    }
+    float probe = 0;
+    return xScale ? xScale->Tick(xLo, &probe) : xHi != xLo;
+}
+
+bool ChartScatterPlace(const ChartSeries& c, int index, int series, float width,
+                       float height, float plotLeft, float* x, float* y) {
+    float xv = 0;
+    float yv = 0;
+    if (!ScatterPointDrawn(c, index, series, &xv, &yv)) {
+        return false;
+    }
+    ScaleLinear xScale = {};
+    ScaleLinear yScale = {};
+    if (!ScatterScales(c, width, height, plotLeft, &xScale, &yScale, nullptr,
+                       nullptr)) {
+        return false;
+    }
+    float px = 0;
+    float py = 0;
+    if (!xScale.Tick(xv, &px) || !yScale.Tick(yv, &py)) {
+        return false;
+    }
+    if (x) {
+        *x = px;
+    }
+    if (y) {
+        *y = py;
+    }
+    return true;
+}
+
+bool ChartScatterHover(const ChartSeries& c, float cursorX, float cursorY,
+                       float width, float height, float plotLeft, int* index,
+                       float* x, float* y) {
+    float reach = kChartHoverHaloSize / 2.f;
+    int found = -1;
+    float foundX = 0;
+    float foundY = 0;
+    int seriesN = 1 + c.nMore;
+    for (int i = 0; i < c.n; i++) {
+        for (int s = 0; s < seriesN; s++) {
+            float px = 0;
+            float py = 0;
+            if (!ChartScatterPlace(c, i, s, width, height, plotLeft, &px,
+                                   &py)) {
+                continue;
+            }
+            float dx = px - cursorX;
+            float dy = py - cursorY;
+            float distance = sqrtf(dx * dx + dy * dy);
+            if (distance <= reach) {
+                reach = distance;
+                found = i;
+                foundX = px;
+                foundY = py;
+            }
+        }
+    }
+    if (found < 0) {
+        return false;
+    }
+    if (index) {
+        *index = found;
+    }
+    if (x) {
+        *x = foundX;
+    }
+    if (y) {
+        *y = foundY;
+    }
+    return true;
+}
+
+static Str ScatterTickText(Arena* a, const ChartSeries& c, double value,
+                           bool xAxis) {
+    if (xAxis && c.xTickFormat) {
+        return c.xTickFormat(a, value, c.xTickFormatUser);
+    }
+    if (!xAxis && c.tickFormat) {
+        return c.tickFormat(a, value, c.tickFormatUser);
+    }
+    return ChartFormatTick(a, value);
+}
+
+static void DrawScatterChart(PaintCtx* ctx, El* e, const ChartSeries& c) {
+    const RuntimeStyle& th = RuntimeStyleNow(ctx->app);
+    float x = e->x;
+    float y = e->y;
+    float w = e->w;
+    float h = e->h;
+    const float axisGap = 18.f;
+    float plotH = h - axisGap;
+    if (plotH < 8 || w < 8) {
+        return;
+    }
+    Arena* scratch = GetTempArena();
+    Ctx idCx = {};
+    idCx.app = ctx->app;
+    idCx.win = ctx->window;
+    idCx.path = c.id;
+    plot::PlotAppear appear = plot::PlotAppear::Complete();
+    if (c.appear && ctx->window && ctx->app) {
+        appear = plot::TrackAppear(&idCx, c.appearGeneration);
+    }
+    float appearProgress = appear.Progress();
+
+    float boxX = x;
+    ChartValueExtent yExtent = {};
+    ChartValueExtent xExtent = {};
+    float yTicks[8];
+    int nYTicks = ChartTickPositions(5, plotH, yTicks, 8);
+    Str yLabels[8];
+    bool yLabelsOn = c.yAxis;
+    float yLo = 0;
+    float yHi = 0;
+    ChartScatterDomain(c, nullptr, nullptr, &yLo, &yHi);
+    yExtent.lo = yLo;
+    yExtent.hi = yHi;
+    yExtent.bottom = plotH;
+    yExtent.top = 0;
+    for (int i = 0; yLabelsOn && i < nYTicks; i++) {
+        yLabels[i] =
+            ScatterTickText(scratch, c, yExtent.ValueAt(yTicks[i]), false);
+    }
+    float yLabelGap = 0;
+    if (yLabelsOn) {
+        yLabelGap = kChartValueAxisGap;
+        for (int i = 0; i < nYTicks; i++) {
+            float lw = MeasureText(ctx, yLabels[i], 10, 0, false, 0, 0).w + 4.f;
+            if (lw > yLabelGap) {
+                yLabelGap = lw;
+            }
+        }
+        x += yLabelGap;
+        w -= yLabelGap;
+        if (w < 8) {
+            return;
+        }
+    }
+
+    ScaleLinear xScale = {};
+    ScaleLinear yScale = {};
+    if (!ScatterScales(c, w, plotH, 0, &xScale, &yScale, &xExtent, &yExtent)) {
+        // A pinned axis with no extent still draws the axes, and no point.
+    }
+
+    const float kGridDash[2] = {4.f, 2.f};
+    const float* gridDash = c.gridDashed ? kGridDash : nullptr;
+    if (c.grid && w > 0 && plotH > 0) {
+        for (int i = 0; i + 1 < nYTicks; i++) {
+            float gy = y + yTicks[i];
+            CanvasLine(ctx, x, gy, x + w, gy, 1.f, th.chartGrid, gridDash);
+        }
+        for (int i = 0; i < c.gridColumns; i++) {
+            float gx = x + w * (float)i / (float)c.gridColumns;
+            CanvasLine(ctx, gx, y, gx, y + plotH, 1.f, th.chartGrid, gridDash);
+        }
+    }
+    CanvasLine(ctx, x, y + plotH, x + w, y + plotH, 1.f, th.border);
+
+    float dotSize = kChartHoverDotSize * appearProgress;
+    int seriesN = 1 + c.nMore;
+    if (dotSize > 0) {
+        for (int i = 0; i < c.n; i++) {
+            for (int s = 0; s < seriesN; s++) {
+                float px = 0;
+                float py = 0;
+                if (!ChartScatterPlace(c, i, s, w, plotH, 0, &px, &py)) {
+                    continue;
+                }
+                CanvasFillRound(ctx, x + px - dotSize * 0.5f,
+                                y + py - dotSize * 0.5f, dotSize, dotSize,
+                                dotSize * 0.5f, ScatterSeriesFill(c, s));
+            }
+        }
+    }
+
+    for (int i = 0; yLabelsOn && i < nYTicks; i++) {
+        Str label = yLabels[i];
+        float tw = MeasureText(ctx, label, 10, 0, false, 0, 0).w;
+        float tick = yTicks[i];
+        float most = plotH - 10.f > 0 ? plotH - 10.f : 0.f;
+        float top = tick - 5.f;
+        top = top < 0 ? 0 : (top > most ? most : top);
+        DrawTextAt(ctx, label, boxX + yLabelGap - 4.f - tw, y + top, tw, 12, 10,
+                   th.mutedForeground, false);
+    }
+
+    for (int i = 0; i < 5; i++) {
+        float tick = w * (float)i / 4.f;
+        double value = xExtent.ValueAt(tick);
+        Str label = ScatterTickText(scratch, c, value, true);
+        Size ls = MeasureText(ctx, label, 10, 0, false, 0, 0);
+        float lx = i == 0 ? x + tick
+                          : (i == 4 ? x + tick - ls.w : x + tick - ls.w * 0.5f);
+        DrawTextAt(ctx, label, lx, y + plotH + 1, ls.w, 16, 10,
+                   th.mutedForeground, false, false, -1.f, 0, 1.f);
+    }
+
+    if (!c.tooltip) {
+        return;
+    }
+    bool overPlot = !appear.IsAppearing() && ctx->mouseX >= x &&
+                    ctx->mouseX <= x + w && ctx->mouseY >= y &&
+                    ctx->mouseY <= y + plotH;
+    int index = 0;
+    float hitX = 0;
+    float hitY = 0;
+    if (overPlot) {
+        overPlot = ChartScatterHover(c, ctx->mouseX - x, ctx->mouseY - y, w,
+                                     plotH, 0, &index, &hitX, &hitY);
+    }
+    Point dotsBuf[8] = {};
+    int nDots = 0;
+    if (overPlot) {
+        for (int s = 0; s < seriesN && nDots < 8; s++) {
+            float px = 0;
+            float py = 0;
+            if (ChartScatterPlace(c, index, s, w, plotH, 0, &px, &py)) {
+                dotsBuf[nDots++] = {px, py};
+            }
+        }
+    }
+    plot::TooltipState live = {};
+    const plot::TooltipState* livePtr = nullptr;
+    Point cursor = {ctx->mouseX - x, ctx->mouseY - y};
+    if (overPlot) {
+        live = plot::TooltipState::New(index, {hitX, hitY}, dotsBuf, nDots);
+        livePtr = &live;
+    }
+    plot::PlotHover hover = {};
+    Point lingerCursor = cursor;
+    bool show = overPlot;
+    float focus = 1.f;
+    if (ctx->window && ctx->app) {
+        show = plot::TrackHover(&idCx, livePtr, overPlot ? &cursor : nullptr,
+                                &hover, &lingerCursor);
+        if (show) {
+            focus = hover.Progress();
+            index = hover.State().index;
+        }
+    }
+    if (show && focus > 0.f && index >= 0 && index < c.n && ctx->window &&
+        ctx->window->frameArena) {
+        const plot::TooltipState& held = hover.State();
+        Ctx buildCx = idCx;
+        buildCx.a = ctx->window->frameArena;
+        plot::Tooltip* overlay =
+            plot::Tooltip::New(&buildCx, lingerCursor, {w, plotH})
+                ->Gap(8)
+                ->Progress(focus);
+        float crossX = held.crossLine.x;
+        float crossY = held.crossLine.y;
+        plot::CrossLine cross = plot::CrossLine::New({crossX, crossY});
+        cross.Both();
+        cross.Height(plotH);
+        cross.HSpan(0, w);
+        overlay->Cross(cross);
+        plot::Dot dots[8];
+        int nDot = 0;
+        for (int s = 0; s < seriesN && nDot < 8; s++) {
+            float px = 0;
+            float py = 0;
+            if (!ChartScatterPlace(c, index, s, w, plotH, 0, &px, &py)) {
+                continue;
+            }
+            if (held.dots && nDot < held.dotCount) {
+                px = held.dots[nDot].x;
+                py = held.dots[nDot].y;
+            }
+            dots[nDot] = plot::Dot::New({px, py});
+            dots[nDot]
+                .Size(kChartHoverDotSize + 2.f)
+                ->Halo(kChartHoverHaloSize)
+                ->Stroke(th.background)
+                ->Fill(ScatterSeriesFill(c, s));
+            nDot++;
+        }
+        overlay->Dots(dots, nDot);
+        ChartTooltipSeriesRow rows[8] = {};
+        int nRows = 0;
+        float titleX = 0;
+        for (int s = 0; s < seriesN && nRows < 8; s++) {
+            float xv = 0;
+            float yv = 0;
+            if (!ScatterPointDrawn(c, index, s, &xv, &yv)) {
+                continue;
+            }
+            titleX = xv;
+            rows[nRows] = {ScatterSeriesFill(c, s), ScatterSeriesName(c, s),
+                           yv};
+            rows[nRows].row = s;
+            nRows++;
+        }
+        Str own = ChartFormatValue(buildCx.a, titleX);
+        ChartTooltipApply(c.tooltipContent, overlay,
+                          c.tooltipContent.Datum(index, c.ys), own, true, rows,
+                          nRows);
+        plot::PlotOverlayAttach(ctx, e, {x, y, w, plotH}, overlay->IntoEl());
+    }
+}
+
 static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     const RuntimeStyle& th = RuntimeStyleNow(ctx->app);
     float x = e->x;
@@ -466,6 +916,10 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
         return;
     }
     const ChartSeries& c = *chart;
+    if (c.kind == ChartKind::Scatter) {
+        DrawScatterChart(ctx, e, c);
+        return;
+    }
     // AXIS_GAP, kept under the plot only while the x (band) axis is drawn.
     const float axisGap = c.xAxis ? 18.f : 0.f;
     float plotH = h - axisGap;

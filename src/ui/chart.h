@@ -21,7 +21,8 @@ enum class ChartKind : uint8_t {
     Line,
     Bar,
     Candlestick,
-    Radar
+    Radar,
+    Scatter
 };
 
 // plot::Curve. How a run of points is joined: the Catmull-Rom curve
@@ -75,7 +76,8 @@ using ChartTooltipValueColorFn = Rgba (*)(const void* d, int row, double value,
 using ChartTooltipContentFn = El* (*)(Ctx * cx, const void* d, void* user);
 
 // chart/mod.rs TooltipContent: what a chart (LineChart, AreaChart, BarChart,
-// CandlestickChart, RadarChart) writes in its hover tooltip, and what the
+// CandlestickChart, RadarChart, ScatterChart) writes in its hover tooltip, and
+// what the
 // charts' tooltip_title / tooltip_value / tooltip_value_color /
 // tooltip_content builders set.
 struct ChartTooltipContent {
@@ -150,6 +152,17 @@ struct ChartAxisOptions {
 struct ChartSeries : ChartAxisOptions {
     ChartKind kind = ChartKind::Area;
     const float* ys = nullptr;
+    // ScatterChart: the x of each datum. A point is drawn only when both
+    // axes are finite and inside a pinned domain.
+    const float* xs = nullptr;
+    // ScatterChart::x_domain: the x axis is pinned to exactly
+    // xDomainMin..xDomainMax rather than fitted from zero.
+    bool pinnedXDomain = false;
+    float xDomainMin = 0;
+    float xDomainMax = 0;
+    // ScatterChart::x_tick_format; null is ChartFormatTick.
+    ChartTickFormatFn xTickFormat = nullptr;
+    void* xTickFormatUser = nullptr;
     // The first series as the caller gave it, when it gave doubles: what the
     // chart writes out reads these, in f64's Display. Null for float data.
     const double* exact = nullptr;
@@ -268,6 +281,19 @@ struct ChartSeries : ChartAxisOptions {
 // the extent of the data with zero in it for a bar or a radar, and the
 // exact extent of the complete quotes and price lines for a candle.
 void ChartValueDomain(const ChartSeries& c, float* outMin, float* outMax);
+// scatter_chart.rs: the x and y domains the scales use, pinned or fitted
+// from zero to a round number.
+void ChartScatterDomain(const ChartSeries& c, float* xLo, float* xHi,
+                        float* yLo, float* yHi);
+// Where series `series` of datum `index` lands in a plot `width` by
+// `height` whose left edge is `plotLeft`. False when that point is not
+// drawn.
+bool ChartScatterPlace(const ChartSeries& c, int index, int series, float width,
+                       float height, float plotLeft, float* x, float* y);
+// The nearest drawn point within the hover halo, or false when none is.
+bool ChartScatterHover(const ChartSeries& c, float cursorX, float cursorY,
+                       float width, float height, float plotLeft, int* index,
+                       float* x, float* y);
 // candlestick_chart.rs PriceLine::segments: the next run of at least two
 // finite prices from `*at` on, as its first and last index. Moves `*at` past
 // it, and answers false when there is none.
@@ -884,6 +910,44 @@ struct BarChart : SeriesChartBuilder<BarChart> {
     // fill(|_, bar, chart, _|): one ramp across the whole plot's diagonal,
     // each bar showing the slice of it under its own footprint.
     BarChart* FillGradientDiagonal(Rgba from, Rgba to);
+    El* IntoEl();
+};
+
+// ScatterChart: each datum is a point placed by an x and a y. A further
+// series is another y over the same x; a NaN leaves that series without a
+// point for the datum.
+struct ScatterChart : ChartTooltipBuilder<ScatterChart> {
+    const float* xs = nullptr;
+    const float* ys = nullptr;
+    int n = 0;
+    Rgba fill = {};
+    bool hasFill = false;
+    ArenaVec<ChartSeriesExtra> more;
+    bool yAxis = false;
+    bool hasXDomain = false;
+    bool hasYDomain = false;
+    float xDomainMin = 0;
+    float xDomainMax = 0;
+    float yDomainMin = 0;
+    float yDomainMax = 0;
+    ChartTickFormatFn xTickFormat = nullptr;
+    void* xTickFormatUser = nullptr;
+    ChartTickFormatFn yTickFormat = nullptr;
+    void* yTickFormatUser = nullptr;
+
+    static ScatterChart* New(Ctx* cx, const float* xs, const float* ys, int n,
+                             const char* file = __builtin_FILE(),
+                             int line = __builtin_LINE());
+    // `.y(..)`: another series over the same x. Fill and Name after it
+    // belong to that series.
+    ScatterChart* Y(const float* v);
+    ScatterChart* Fill(Rgba c);
+    ScatterChart* Name(Str name);
+    ScatterChart* YAxis(bool on = true);
+    ScatterChart* XDomain(float min, float max);
+    ScatterChart* YDomain(float min, float max);
+    ScatterChart* XTickFormat(ChartTickFormatFn format, void* user = nullptr);
+    ScatterChart* YTickFormat(ChartTickFormatFn format, void* user = nullptr);
     El* IntoEl();
 };
 
