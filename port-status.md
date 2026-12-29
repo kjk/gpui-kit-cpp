@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `12c60f2b4558d1e4bd0f8d86298183de0b70d1e1`
-(2026-12-28, Bump v1.2.0 (#5262)).
-The workspace version moves to 1.2.0. The story footer shows that
-version. No ported crate moved in Cargo.lock.
+Processed through `450f3757d9ab00a8e0dbe4d73f27625e3026d8fd`
+(2026-12-28, input: Search plain text without a stream (#5257)).
+A plain input search now walks the haystack with `find_iter` instead
+of a stream. This tree already searches the string directly.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
