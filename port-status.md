@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `86e586c45d3db508c0ace1578c113b01d5ebd65b`
-(2026-12-28, text: Size the inline code box in fonts without a capital
-height (#5241)).
-Rust falls back to 0.7 of the font size when a font states no capital
-height. The C++ inline code box is the span's line box, so it already
-covers the text.
+Processed through `72616eb7f8dffb2bd54e57ac201d7b17e82dd472`
+(2026-12-28, diff: Reveal a line asked for before the first frame below
+the header (#5243)).
+A line asked for before the first frame waits until the list has a
+width, then lands below the pinned header, at the same place a later
+reveal puts it.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

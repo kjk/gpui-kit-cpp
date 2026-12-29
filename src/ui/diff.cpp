@@ -3572,13 +3572,20 @@ static void DiffScrollToItem(DiffState* state, int ix) {
 // Lowers the line ScrollToLine put at the viewport top by the pinned header
 // bar's height. The rows above may not have been measured yet, so the line
 // keeps a negative offset, under which the list measures them.
+//
+// The first frame lays out without a width, so its row heights are not the
+// ones to settle on, and the line waits for the next frame. Its place is
+// kept for SettleLoweredTop: the list moves a line near the end of the
+// patch into the last screen, which leaves another row at the viewport top.
 static void LowerRevealedTop(DiffState* state, bool pinned) {
+    state->waitingWidth = false;
     if (!state->lowerTop) return;
+    if (state->selectionViewport.w <= 0.f) {
+        DiffListLogicalTop(state, &state->waitingRow, &state->waitingInto);
+        state->waitingWidth = true;
+        return;
+    }
     state->lowerTop = false;
-    // The first frame lays out without a width, so its row heights are not
-    // the ones to settle on. This checkin drops the request; 72616eb7 keeps
-    // it until the list has a width.
-    if (state->selectionViewport.w <= 0.f) return;
     float bar = state->pinnedBarHeight > 0.f ? state->pinnedBarHeight
                                              : DiffRowPx(state) * 2.f;
     int top = 0;
@@ -3600,8 +3607,16 @@ static void LowerRevealedTop(DiffState* state, bool pinned) {
 
 // Fills the space LowerRevealedTop left above the line with the rows that
 // belong there, now that the list's layout has measured them. Returns
-// whether it did, which needs another frame.
+// whether it did, which needs another frame. A line still waiting for a
+// width goes back to its place.
 static bool SettleLoweredTop(DiffState* state) {
+    if (state->waitingWidth) {
+        state->waitingWidth = false;
+        VirtualListScrollToItemDeferred(&state->listScroll, state->waitingRow,
+                                        ScrollStrategy::Start);
+        state->listScroll.pendingInItem = state->waitingInto;
+        return false;
+    }
     if (!state->loweredTop) return false;
     state->loweredTop = false;
     if (state->loweredInto >= 0.f) return false;

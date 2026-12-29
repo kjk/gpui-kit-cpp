@@ -572,10 +572,16 @@ struct DiffState {
     int scrollItem = 0;
     VirtualListScrollHandle listScroll = {};
     bool stickyHeader = true;
-    // The next frame lowers the row at the viewport top to clear the pinned
-    // header: ScrollToLine put a line there, and nothing has scrolled to
-    // another place since.
+    // The next frame that has a width lowers the row at the viewport top to
+    // clear the pinned header: ScrollToLine put a line there, and nothing
+    // has scrolled to another place since.
     bool lowerTop = false;
+    // The first frame lays out without a width. The reveal waits, and this
+    // is the place settle puts back: the list can move a line near the end
+    // of the patch into the last screen.
+    bool waitingWidth = false;
+    int waitingRow = 0;
+    float waitingInto = 0.f;
     // Set while this frame's lower is waiting for the list to measure the
     // rows above the revealed line. C++ list offsets are pixels, so settle
     // reads the measured origin rather than a negative offset_in_item.

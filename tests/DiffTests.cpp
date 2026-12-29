@@ -1811,6 +1811,162 @@ static void ALineIsRevealedBelowATallAnnotationNotDrawnYet() {
     TestAppFree(app);
 }
 
+// A host whose DiffState is built before the window, so a line can be
+// revealed before the first frame.
+struct RevealBeforeFrameHost {
+    Entity<DiffState> state;
+    bool softWrap = false;
+    DiffAnnotation notes[2];
+
+    static El* Note(Ctx* cx, const DiffAnnotation* annotation, void*) {
+        float height = StrEq(annotation->Id(), StrL("tall")) ? 1500.f : 40.f;
+        return Div(cx->a)->H(height);
+    }
+
+    static El* Render(RevealBeforeFrameHost* self, Ctx* cx) {
+        return Div(cx->a)->W(400)->H(200)->Child(
+            Diff::New(cx, self->state)
+                ->SoftWrap(self->softWrap)
+                ->Annotations(self->notes, 2)
+                ->RenderAnnotation(&RevealBeforeFrameHost::Note, self)
+                ->IntoEl()
+                ->SizeFull());
+    }
+};
+
+static void LoadRevealPatch(DiffState* state, int lines) {
+    StrBuilder patch;
+    patch.Append(StrL("--- a/long.txt\n+++ b/long.txt\n"));
+    patch.Append(fmt("@@ -1,%d +1,%d @@\n", lines, lines));
+    for (int line = 0; line < lines; line++) {
+        patch.Append(fmt("-old %d\n+new %d\n", line, line));
+    }
+    Vec<DiffFile*> files;
+    DiffParseError error = {};
+    utassert(DiffFile::Parse(Str(patch.els, len(patch)), &files, &error));
+    state->SetFiles(files.els, len(files), nullptr);
+    VecReset(files);
+}
+
+static void OpenRevealBeforeFrame(App** appOut, Window** winOut,
+                                  DiffState** stateOut, int lines,
+                                  DiffMode mode, bool softWrap, int line,
+                                  bool beforeFirstFrame) {
+    App* app = TestAppNew();
+    Init(app);
+    Entity<RevealBeforeFrameHost> view = EntityNew<RevealBeforeFrameHost>(app);
+    RevealBeforeFrameHost* host = view.Get(app);
+    host->state = EntityNew<DiffState>(app);
+    host->softWrap = softWrap;
+    host->notes[0] = DiffAnnotation::Line(
+        StrL("tall"),
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 149));
+    host->notes[1] = DiffAnnotation::Line(
+        StrL("short"),
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150));
+    DiffState* state = host->state.Get(app);
+    state->Bind(app, host->state);
+    LoadRevealPatch(state, lines);
+    state->SetMode(mode, nullptr);
+    auto position =
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, line);
+    if (beforeFirstFrame) state->ScrollToLine(position, nullptr);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    *appOut = app;
+    *winOut = win;
+    *stateOut = state;
+}
+
+// The row that shows modified line `line`, 1-based as DiffLinePosition is.
+static int DiffModifiedRow(const DiffState* state, int line) {
+    int ix = line - 1;
+    for (int i = 0; i < len(state->rows); i++) {
+        if (state->rows[i].modified == ix) return i;
+    }
+    return -1;
+}
+
+// The row's top and bottom relative to the list viewport, as Rust's
+// bounds_for_item. The text run sits inside the row, centered when the
+// line does not wrap.
+static bool DiffRowViewportPlace(const DiffState* state, int line, float* gap,
+                                 float* bottom) {
+    int row = DiffModifiedRow(state, line);
+    if (row < 0 || len(state->rowHeights) != len(state->rows)) return false;
+    float origin =
+        VirtualListItemOrigin(state->rowHeights.els, len(state->rows), row);
+    float top = origin - state->listScroll.offset;
+    if (gap) *gap = top;
+    if (bottom) *bottom = top + state->rowHeights[row];
+    return true;
+}
+
+// diff/scroll_tests.rs
+// a_line_revealed_before_the_first_frame_lands_below_the_pinned_header.
+static void ALineRevealedBeforeTheFirstFrameLandsBelowThePinnedHeader() {
+    for (DiffMode mode : {DiffMode::Unified, DiffMode::Split}) {
+        for (bool softWrap : {false, true}) {
+            App* app = nullptr;
+            Window* win = nullptr;
+            DiffState* state = nullptr;
+            OpenRevealBeforeFrame(&app, &win, &state, 300, mode, softWrap, 150,
+                                  true);
+            // This one gives the diff its width.
+            TestDraw(win);
+            AssertLineStaysClear(win, state);
+            float gap = 0.f;
+            utassert(DiffRowViewportPlace(state, 150, &gap, nullptr));
+            utassert(state->pinnedBarHeight > 0.f);
+            utassert(fabsf(gap - state->pinnedBarHeight) < 1.f);
+            TestAppFree(app);
+        }
+    }
+}
+
+// The place of `line` after the frames a reveal needs, as a distance from
+// the viewport top.
+static float RevealPlace(int lines, DiffMode mode, bool softWrap, int line,
+                         bool beforeFirstFrame) {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    OpenRevealBeforeFrame(&app, &win, &state, lines, mode, softWrap, line,
+                          beforeFirstFrame);
+    for (int i = 0; i < 4; i++) TestDraw(win);
+    auto position =
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, line);
+    // The first of these pins the header, whose painted height the second
+    // one uses.
+    for (int i = 0; i < (beforeFirstFrame ? 0 : 2); i++) {
+        state->ScrollToLine(position, nullptr);
+        for (int f = 0; f < 4; f++) TestDraw(win);
+    }
+    float gap = 0.f;
+    float bottom = 0.f;
+    utassert(DiffRowViewportPlace(state, line, &gap, &bottom));
+    utassert(bottom <= state->selectionViewport.h + 1.f);
+    TestAppFree(app);
+    return gap;
+}
+
+// diff/scroll_tests.rs
+// a_line_revealed_before_the_first_frame_lands_where_a_later_reveal_puts_it.
+static void ALineRevealedBeforeTheFirstFrameLandsWhereALaterRevealPutsIt() {
+    const int cases[][2] = {{300, 1},   {300, 3}, {300, 296}, {300, 299},
+                            {300, 300}, {3, 3},   {4, 4},     {8, 8}};
+    for (const auto& item : cases) {
+        int lines = item[0];
+        int line = item[1];
+        for (DiffMode mode : {DiffMode::Unified, DiffMode::Split}) {
+            for (bool softWrap : {false, true}) {
+                float opened = RevealPlace(lines, mode, softWrap, line, true);
+                float later = RevealPlace(lines, mode, softWrap, line, false);
+                utassert(fabsf(opened - later) < 1.f);
+            }
+        }
+    }
+}
+
 // diff/scroll_tests.rs
 // a_revealed_line_stays_clear_when_the_layout_changes_with_it.
 static void ARevealedLineStaysClearWhenTheLayoutChangesWithIt() {
@@ -4146,6 +4302,8 @@ void TestDiff() {
     PinnedFileFollowsTheViewportTop();
     ARevealedLineLandsBelowThePinnedHeader();
     ALineIsRevealedBelowATallAnnotationNotDrawnYet();
+    ALineRevealedBeforeTheFirstFrameLandsBelowThePinnedHeader();
+    ALineRevealedBeforeTheFirstFrameLandsWhereALaterRevealPutsIt();
     ARevealedLineStaysClearWhenTheLayoutChangesWithIt();
     ARevealedLineStaysClearWhenTheRowsChangeWithIt();
     AScrollRightAfterRevealingALineGoesOnFromIt();

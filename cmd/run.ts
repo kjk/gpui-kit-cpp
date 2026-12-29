@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "86e586c45d3db508c0ace1578c113b01d5ebd65b",
+  sha: "72616eb7f8dffb2bd54e57ac201d7b17e82dd472",
   date: "2026-12-28",
-  subject: "text: Size the inline code box in fonts without a capital height (#5241)",
+  subject: "diff: Reveal a line asked for before the first frame below the header (#5243)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",
