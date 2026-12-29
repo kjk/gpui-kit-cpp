@@ -479,7 +479,11 @@ static void LinkingDoesNotFollowALinkedDirectoryOutOfTheApplication() {
             stale.Free();
             continue;
         }
+        // fixture.modules is owned by the fixture. A scoped name joins a
+        // path of its own; freeing the fixture's string here double-frees it
+        // when the fixture is destroyed.
         Str link = fixture.modules;
+        bool ownLink = false;
         if (name[0]) {
             Str nested = DepJoin(fixture.modules, Str(name));
             int cut = -1;
@@ -489,8 +493,8 @@ static void LinkingDoesNotFollowALinkedDirectoryOutOfTheApplication() {
                 Str parent(nested.s, cut);
                 DependencyMakeDirectories(parent, nullptr);
             }
-            StrFree(link);
             link = nested;
+            ownLink = true;
         }
         utassert(DependencySymlinkDirectory(outside, link));
         MaterializedDependencies dependencies;
@@ -510,7 +514,7 @@ static void LinkingDoesNotFollowALinkedDirectoryOutOfTheApplication() {
         if (name[0]) StrFree(named.name);
         dependencies.items.len = 0;
         StrFree(error);
-        StrFree(link);
+        if (ownLink) StrFree(link);
         StrFree(staleLink);
         StrFree(outside);
         dependency.Free();
