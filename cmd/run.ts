@@ -532,17 +532,17 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "6d9b660bb54c59bb56196198d370e9d2300c0533",
+  sha: "12c60f2b4558d1e4bd0f8d86298183de0b70d1e1",
   date: "2026-12-28",
-  subject: "docs: Explain that a Linux window's shadow is inside its size (#5260)",
+  subject: "Bump v1.2.0 (#5262)",
   crates: {
-    "gpui-kit": "1.1.0",
-    "gpui-base": "1.1.0",
-    "gpui-component": "1.1.0",
-    "gpui-component-story": "1.1.0",
-    "gpui-webview": "1.1.0",
-    "gpui-shell": "1.1.0",
-    "gpui-kit-native-http": "1.1.0",
+    "gpui-kit": "1.2.0",
+    "gpui-base": "1.2.0",
+    "gpui-component": "1.2.0",
+    "gpui-component-story": "1.2.0",
+    "gpui-webview": "1.2.0",
+    "gpui-shell": "1.2.0",
+    "gpui-kit-native-http": "1.2.0",
   },
   dir: ".work/gpui-component",
 } as const;

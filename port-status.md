@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `6d9b660bb54c59bb56196198d370e9d2300c0533`
-(2026-12-28, docs: Explain that a Linux window's shadow is inside its
-size (#5260)).
-The checkin only rewrites a comment on `window_paddings` and the
-website window docs. This tree already treats that padding as the
-shadow inset.
+Processed through `12c60f2b4558d1e4bd0f8d86298183de0b70d1e1`
+(2026-12-28, Bump v1.2.0 (#5262)).
+The workspace version moves to 1.2.0. The story footer shows that
+version. No ported crate moved in Cargo.lock.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
