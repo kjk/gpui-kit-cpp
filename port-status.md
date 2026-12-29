@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `19f6d193c7da9c21b9a4bccc5326e2e753901840`
-(2026-12-27, shell: Add `focus()` to `InputState` and `TextareaState` (#5234)).
-A script can move the keyboard into an Input or Textarea. The call is
-refused during render, the same as the other retained mutations.
+Processed through `e247a67d184835cbc3eedb7ddff491a31c9b82ae`
+(2026-12-27, menu: Disable an app menu item nothing handles (#5238)).
+An app menu bar disables an action row that nothing handles from the
+focus the bar took, or globally. With nothing focused the row stays as
+the caller built it.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 

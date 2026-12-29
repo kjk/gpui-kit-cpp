@@ -2999,6 +2999,69 @@ static void AMenuBarMenuOpensAfreshAfterMovingAway() {
     TestAppFree(app);
 }
 
+// kit menu.rs a_menu_bar_disables_what_nothing_handles.
+struct FocusedMenuBar {
+    Entity<AppMenuBarState> bar = {};
+    FocusHandle focus = {};
+    bool wantFocus = false;
+
+    static El* Render(FocusedMenuBar* self, Ctx* cx) {
+        if (!self->focus.IsValid()) {
+            self->focus = FocusHandleNew(cx);
+        }
+        if (self->wantFocus) {
+            FocusHandleFocus(cx->win, self->focus);
+            self->wantFocus = false;
+        }
+        uint32_t save = ActionOf(StrL("menu_test::Save"));
+        uint32_t copy = ActionOf(StrL("menu_test::Copy"));
+        uint32_t unavailable = ActionOf(StrL("menu_test::Unavailable"));
+        PopupMenu* menu = PopupMenu::New(cx, StrL("file"))
+                              ->MenuWithAction(StrL("Focused"), save)
+                              ->MenuWithAction(StrL("Global"), copy)
+                              ->MenuWithAction(StrL("Unhandled"), unavailable);
+        return Div(cx->a)
+            ->SizeFull()
+            ->Child(AppMenuBar::New(cx, StrL("menu-bar"), self->bar)
+                        ->Menu(StrL("File"), menu)
+                        ->IntoEl())
+            ->Child(Div(cx->a)
+                        ->TrackFocus(self->focus)
+                        ->OnAction(save, Listen(cx, &FocusedMenuBar::OnSave)));
+    }
+
+    static void OnSave(FocusedMenuBar*, Ctx*, const ActionEvent*) {}
+};
+
+static void AMenuBarDisablesWhatNothingHandles() {
+    uint32_t copy = ActionOf(StrL("menu_test::Copy"));
+    AppOnAction(copy, [](Window*, ActionEvent*) {});
+    for (bool focused : {true, false}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto root = EntityNew<FocusedMenuBar>(app);
+        root.Get(app)->bar = EntityNewState<AppMenuBarState>(app);
+        root.Get(app)->wantFocus = focused;
+        Window* win = TestWindowOpen(app, root, 640, 480);
+        const AccessibilityNode* file = MenuItemNode(win, StrL("File"));
+        utassert(file);
+        if (file) {
+            TestSimulateClick(win, Middle(file->bounds));
+            TestDraw(win);
+            const AccessibilityNode* focusedItem =
+                MenuItemNode(win, StrL("Focused"));
+            const AccessibilityNode* globalItem =
+                MenuItemNode(win, StrL("Global"));
+            const AccessibilityNode* unhandled =
+                MenuItemNode(win, StrL("Unhandled"));
+            utassert(focusedItem && !focusedItem->info.disabled);
+            utassert(globalItem && !globalItem->info.disabled);
+            utassert(unhandled && (unhandled->info.disabled != 0) == focused);
+        }
+        TestAppFree(app);
+    }
+}
+
 static void AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen() {
     App* app = TestAppNew();
     component::Init(app);
@@ -3517,6 +3580,7 @@ void TestPopupMenu() {
     ConfirmInASubmenuUsesTheRootPreviousFocus();
     AppMenuBarBindsAndHandlesItsSourceActions();
     AMenuBarTitleIsAMenuItemThatSaysWhetherItIsOpen();
+    AMenuBarDisablesWhatNothingHandles();
     AMenuBarMenuOpensAfreshAfterMovingAway();
     AnOpenMenuBarMenuSurvivesAReload();
     RootPopupPropagatesUnusedHorizontalActionsToTheMenuBar();

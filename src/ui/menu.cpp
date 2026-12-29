@@ -1818,6 +1818,35 @@ void AppMenuBarState::OnAction(AppMenuBarState* self, Ctx* cx,
     }
 }
 
+// popup_menu.rs with_menu_items: without a context the action runs from this
+// menu, which isn't drawn yet to ask. With one, the row is handled when the
+// action is available in that focus or on the current path.
+static bool AppMenuActionHandled(Ctx* cx, uint32_t action,
+                                 FocusHandle context) {
+    if (!context.IsValid()) {
+        return true;
+    }
+    return cx && cx->win &&
+           (WindowIsActionAvailableIn(cx->win, action, context) ||
+            WindowIsActionAvailable(cx->win, action));
+}
+
+static void AppMenuDisableUnhandled(PopupMenu* menu, Ctx* cx,
+                                    FocusHandle context) {
+    if (!menu) {
+        return;
+    }
+    for (int i = 0; i < len(menu->items); i++) {
+        MenuItem& it = menu->items[i];
+        if (it.action && !AppMenuActionHandled(cx, it.action, context)) {
+            it.disabled = true;
+        }
+        if (it.submenu) {
+            AppMenuDisableUnhandled(it.submenu, cx, context);
+        }
+    }
+}
+
 AppMenuBar* AppMenuBar::New(Ctx* cx, Str id, Entity<AppMenuBarState> state) {
     Arena* a = cx->a;
     AppMenuBar* b = ArenaNew<AppMenuBar>(a);
@@ -1942,6 +1971,11 @@ El* AppMenuBar::IntoEl() {
             // Like a context menu, a menu bar menu holds commands, and its
             // checks are toggles: keep the first command in view.
             menu->SetOpensOnCheckedItem(false);
+            // with_menu_items: an action nothing handles from the focus the
+            // bar took, or globally, is disabled. No previous focus leaves
+            // the row as the caller built it.
+            AppMenuDisableUnhandled(menu, cx,
+                                    s ? s->previousFocus : FocusHandle{});
             El* popup = menu->IntoEl();
             if (!menu->accessibilityLabel.s) {
                 popup->AriaLabel((*shown)[i].title);
