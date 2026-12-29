@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `d02ba242e1af0edf3107d7ad37493a0473aa5790`
-(2026-12-28, story: Give each content type label in Input a distinct ID (#5272)).
-Each Input content-type label now has its own id, so every one of them
-reaches the accessibility tree.
+Processed through `a5cce8d405cc52b1e8e7327bb932a71c27daa719`
+(2026-12-28, story: Give repeated labels in Shell distinct IDs (#5273)).
+Shell story labels built by the same helper now keep distinct ids, so
+every quote, readout and boundary label reaches the accessibility tree.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 

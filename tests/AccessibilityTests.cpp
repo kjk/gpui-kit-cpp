@@ -209,6 +209,97 @@ static void ContentTypeLabelsAreAccessible() {
     FreeAccessibilityFrame(&f);
 }
 
+// crates/story/src/stories/shell_story.rs:
+// shell_labels_are_accessible.
+static void ShellLabelsAreAccessible() {
+    AccessibilityFrame f = NewAccessibilityFrame();
+    component::Init(&f.app);
+    using component::Label;
+    const char* symbols[] = {"AAPL.US", "NVDA.US",  "MSFT.US", "TSLA.US",
+                             "AMZN.US", "GOOGL.US", "META.US", "700.HK",
+                             "9988.HK", "0005.HK"};
+    const char* names[] = {"Apple",   "NVIDIA",   "Microsoft", "Tesla",
+                           "Amazon",  "Alphabet", "Meta",      "Tencent",
+                           "Alibaba", "HSBC"};
+    El* page = Div(f.arena)->Id(StrL("shell-labels"));
+    page->Child(Label::New(&f.cx, StrL("Live quotes"))->IntoEl());
+    page->Child(Label::New(&f.cx, StrL("Drawn by shell_story.rs"))->IntoEl());
+    page->Child(Label::New(&f.cx, StrL("0 / 10 watched"))->IntoEl());
+    page->Child(Label::New(&f.cx, StrL("tick 0"))->IntoEl());
+    const char* headers[] = {"Symbol", "Last", "Change", "Volume"};
+    for (int i = 0; i < 4; i++) {
+        page->Child(
+            Label::New(&f.cx, Str(headers[i]))->Id(Str(headers[i]))->IntoEl());
+    }
+    for (int i = 0; i < 10; i++) {
+        El* row = Div(f.arena)->Id(fmt("shell-quote-%d", i));
+        row->Child(Label::New(&f.cx, Str(symbols[i]))->IntoEl());
+        row->Child(Label::New(&f.cx, Str(names[i]))->IntoEl());
+        row->Child(
+            Label::New(&f.cx, StrL("0.00"))->Id(fmt("last-%d", i))->IntoEl());
+        row->Child(Label::New(&f.cx, StrL("+0.00%"))
+                       ->Id(fmt("change-%d", i))
+                       ->IntoEl());
+        row->Child(
+            Label::New(&f.cx, StrL("0"))->Id(fmt("volume-%d", i))->IntoEl());
+        page->Child(row);
+    }
+    page->Child(Label::New(&f.cx, StrL("Nothing on the watchlist"))->IntoEl());
+    const char* captions[] = {"Script renders", "Frames drawn", "Feed"};
+    for (int i = 0; i < 3; i++) {
+        El* reading = Div(f.arena)->Id(Str(captions[i]));
+        reading->Child(Label::New(&f.cx, Str(captions[i]))->IntoEl());
+        reading->Child(Label::New(&f.cx, StrL("0/s"))
+                           ->Id(fmt("reading-value-%d", i))
+                           ->IntoEl());
+        reading->Child(Label::New(&f.cx, StrL("detail"))
+                           ->Id(fmt("reading-detail-%d", i))
+                           ->IntoEl());
+        page->Child(reading);
+    }
+    page->Child(Label::New(&f.cx, StrL("Slowest single script render"))
+                    ->IntoEl());
+    page->Child(Label::New(&f.cx, StrL("Shape repeated"))->IntoEl());
+    page->Child(Label::New(&f.cx, StrL("The script reads prices"))->IntoEl());
+    const char* calls[] = {"native(\"market\")", "cx.theme()",
+                           "Editing main.js"};
+    const char* details[] = {"quotes", "theme", "reload"};
+    for (int i = 0; i < 3; i++) {
+        El* line = Div(f.arena)->Id(Str(calls[i]));
+        line->Child(Label::New(&f.cx, Str(calls[i]))->IntoEl());
+        line->Child(Label::New(&f.cx, Str(details[i]))->IntoEl());
+        page->Child(line);
+    }
+    IdsCollect(page);
+    AccessibilityCollect(page, &f.win->accessibility);
+    const auto& nodes = f.win->accessibility;
+    int labels = 0;
+    for (int n = 0; n < len(nodes); n++) {
+        if (nodes[n].info.role == AccessibilityRole::Label) {
+            labels++;
+        }
+    }
+    utassert(labels == 77);
+    for (int i = 0; i < 10; i++) {
+        bool symbol = false;
+        bool name = false;
+        for (int n = 0; n < len(nodes); n++) {
+            if (nodes[n].info.role != AccessibilityRole::Label) {
+                continue;
+            }
+            if (StrEq(nodes[n].info.value, Str(symbols[i]))) {
+                symbol = true;
+            }
+            if (StrEq(nodes[n].info.value, Str(names[i]))) {
+                name = true;
+            }
+        }
+        utassert(symbol);
+        utassert(name);
+    }
+    FreeAccessibilityFrame(&f);
+}
+
 static void StyledButtonsCanReplaceTheirVisibleAccessibleName() {
     AccessibilityFrame f = NewAccessibilityFrame();
     component::Init(&f.app);
@@ -3622,6 +3713,7 @@ void TestAccessibility() {
     StyledButtonsCanReplaceTheirVisibleAccessibleName();
     LabelsExposeTheirTextToAssistiveTechnology();
     ContentTypeLabelsAreAccessible();
+    ShellLabelsAreAccessible();
     AnExplicitAccessibilityLabelReplacesTheVisibleOne();
     ClipboardReportsDefaultAndExplicitAccessibilityNames();
     ClipboardUsesItsVisibleLabelAsTheAccessibleName();

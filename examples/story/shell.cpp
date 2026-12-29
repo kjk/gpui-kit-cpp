@@ -465,10 +465,38 @@ static void ShellSeed(ShellStory* self, Ctx* cx) {
     ShellErrorClear(&error);
 }
 
-static El* ShellSmall(Ctx* cx, Str label, Rgba color, bool medium = false) {
-    El* text = StoryTxt(cx, label, 11, color)->LineHeight(1.4f);
+// body/muted take the caller's location, as #[track_caller] does, so labels
+// built by this helper do not share one id.
+static El* ShellSmall(Ctx* cx, Str label, Rgba color, bool medium = false,
+                      Str id = {}, const char* file = __builtin_FILE(),
+                      int line = __builtin_LINE(),
+                      int column = GPUI_CALLER_COLUMN()) {
+    component::Label* built =
+        component::Label::New(cx, label, file, line, column)
+            ->Font(11)
+            ->LineHeight(1.4f);
+    if (len(id)) {
+        built->Id(id);
+    }
+    El* text = built->IntoEl()->Fg(color);
     if (medium) text->Medium();
     return text;
+}
+
+static El* ShellText(Ctx* cx, Str label, float font, Rgba color,
+                     bool semibold = false, float lineHeight = 0,
+                     const char* file = __builtin_FILE(),
+                     int line = __builtin_LINE(),
+                     int column = GPUI_CALLER_COLUMN()) {
+    component::Label* built =
+        component::Label::New(cx, label, file, line, column)->Font(font);
+    if (lineHeight > 0) {
+        built->LineHeight(lineHeight);
+    }
+    if (semibold) {
+        built->Semibold();
+    }
+    return built->IntoEl()->Fg(color);
 }
 
 static El* ShellBoardHeader(Ctx* cx) {
@@ -481,14 +509,16 @@ static El* ShellBoardHeader(Ctx* cx) {
                   ->PadX(8)
                   ->PadB(4)
                   ->BorderB(1, th.border);
-    row->Child(ShellSmall(cx, StrL("Symbol"), th.mutedFg)->W(78)->Shrink0());
+    row->Child(ShellSmall(cx, StrL("Symbol"), th.mutedFg, false, StrL("Symbol"))
+                   ->W(78)
+                   ->Shrink0());
     row->Child(Div(cx->a)->Flex1());
     row->Child(Div(cx->a)->W(68)->Shrink0()->FlexRow()->JustifyEnd()->Child(
-        ShellSmall(cx, StrL("Last"), th.mutedFg)));
+        ShellSmall(cx, StrL("Last"), th.mutedFg, false, StrL("Last"))));
     row->Child(Div(cx->a)->W(66)->Shrink0()->FlexRow()->JustifyEnd()->Child(
-        ShellSmall(cx, StrL("Change"), th.mutedFg)));
+        ShellSmall(cx, StrL("Change"), th.mutedFg, false, StrL("Change"))));
     row->Child(Div(cx->a)->W(82)->Shrink0()->FlexRow()->JustifyEnd()->Child(
-        ShellSmall(cx, StrL("Volume"), th.mutedFg)));
+        ShellSmall(cx, StrL("Volume"), th.mutedFg, false, StrL("Volume"))));
     row->Child(Div(cx->a)->W(6)->Shrink0());
     return row;
 }
@@ -554,8 +584,8 @@ static El* ShellNativeBoard(ShellStory* self, Ctx* cx) {
         ->Child(Div(cx->a)
                     ->FlexCol()
                     ->Gap(2)
-                    ->Child(StoryTxt(cx, StrL("Live quotes"), 13, th.foreground)
-                                ->Semibold())
+                    ->Child(ShellText(cx, StrL("Live quotes"), 13,
+                                      th.foreground, true, 1.3f))
                     ->Child(ShellSmall(cx,
                                        StrL("Drawn by shell_story.rs · prices "
                                             "read from Entity<Market>"),
@@ -595,13 +625,14 @@ static El* ShellNativeBoard(ShellStory* self, Ctx* cx) {
 static El* ShellMetric(Ctx* cx, const char* title, Str value, Str detail) {
     const Theme& th = ThemeNow(cx->app);
     return Div(cx->a)
+        ->Id(Str(title))
         ->FlexCol()
         ->Gap(4)
         ->Flex1()
         ->MinW(0)
-        ->Child(StoryTxt(cx, Str(title), 12, th.mutedFg))
-        ->Child(StoryTxt(cx, value, 14, th.foreground)->Semibold())
-        ->Child(StoryTxt(cx, detail, 12, th.mutedFg)->Wrap());
+        ->Child(ShellText(cx, Str(title), 12, th.mutedFg))
+        ->Child(ShellText(cx, value, 14, th.foreground, true))
+        ->Child(ShellText(cx, detail, 12, th.mutedFg)->Wrap());
 }
 
 El* ShellStory::Render(ShellStory* self, Ctx* cx) {
@@ -633,7 +664,7 @@ El* ShellStory::Render(ShellStory* self, Ctx* cx) {
     StorySectionSubTitle(js, jsControls);
     StorySectionBody(js)->FlexCol()->W(kFill);
     if (self->scriptError[0])
-        StorySectionAdd(js, StoryTxt(cx, Str(self->scriptError), 12, th.red)
+        StorySectionAdd(js, ShellText(cx, Str(self->scriptError), 12, th.red)
                                 ->Wrap());
     if (self->script.id.IsValid())
         StorySectionAdd(js,
@@ -698,8 +729,8 @@ El* ShellStory::Render(ShellStory* self, Ctx* cx) {
                                      Listen(cx, &ShellStory::Reload, 1)));
     StorySectionBody(motion)->FlexCol()->W(kFill);
     if (self->motionError[0])
-        StorySectionAdd(motion, StoryTxt(cx, Str(self->motionError), 12, th.red)
-                                    ->Wrap());
+        StorySectionAdd(
+            motion, ShellText(cx, Str(self->motionError), 12, th.red)->Wrap());
     if (self->motion.id.IsValid())
         StorySectionAdd(motion,
                         EntityRender(cx->app, cx->win, cx->a, self->motion.id));
@@ -720,6 +751,7 @@ El* ShellStory::Render(ShellStory* self, Ctx* cx) {
     for (int i = 0; i < 3; i++)
         lines->Child(
             Div(cx->a)
+                ->Id(Str(names[i]))
                 ->FlexRow()
                 ->W(kFill)
                 ->Gap(12)
