@@ -550,6 +550,10 @@ static LoopCarouselRun RestingLoop(int selected) {
     LoopCarouselRun run;
     run.app = TestAppNew();
     component::Init(run.app);
+    // Loop slides need the spring. A previous suite can leave the process
+    // flag set, and Windows reports reduced motion when animation effects
+    // are off.
+    MotionSetReduced(false, run.app);
     run.a = ArenaNew();
     run.state = CarouselStateNew(run.app, 3);
     CarouselState* s = run.state.Get(run.app);
