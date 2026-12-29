@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "87e43b4cfe7c07c2f590114a407ccc42f0e23d6e",
+  sha: "86e586c45d3db508c0ace1578c113b01d5ebd65b",
   date: "2026-12-28",
-  subject: "toolbar: Focus the first and last item with Home and End (#5245)",
+  subject: "text: Size the inline code box in fonts without a capital height (#5241)",
   crates: {
     "gpui-kit": "1.1.0",
     "gpui-base": "1.1.0",

@@ -16,12 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `87e43b4cfe7c07c2f590114a407ccc42f0e23d6e`
-(2026-12-28, toolbar: Focus the first and last item with Home and End
-(#5245)).
-Home and End move a toolbar to its first and last enabled item. A
-hosted input keeps those keys for the caret, and a modifier leaves
-them alone.
+Processed through `86e586c45d3db508c0ace1578c113b01d5ebd65b`
+(2026-12-28, text: Size the inline code box in fonts without a capital
+height (#5241)).
+Rust falls back to 0.7 of the font size when a font states no capital
+height. The C++ inline code box is the span's line box, so it already
+covers the text.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
