@@ -572,6 +572,16 @@ struct DiffState {
     int scrollItem = 0;
     VirtualListScrollHandle listScroll = {};
     bool stickyHeader = true;
+    // The next frame lowers the row at the viewport top to clear the pinned
+    // header: ScrollToLine put a line there, and nothing has scrolled to
+    // another place since.
+    bool lowerTop = false;
+    // Set while this frame's lower is waiting for the list to measure the
+    // rows above the revealed line. C++ list offsets are pixels, so settle
+    // reads the measured origin rather than a negative offset_in_item.
+    bool loweredTop = false;
+    int loweredRow = 0;
+    float loweredInto = 0.f;
     float pinnedBarHeight = 0.f;
     Vec<float> rowHeights;
     Vec<uint8_t> rowNeedsMeasure;

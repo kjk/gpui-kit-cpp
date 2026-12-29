@@ -2619,6 +2619,7 @@ static void Rebuild(DiffState* state, bool reset,
                                             ScrollStrategy::Start);
         }
     } else {
+        state->lowerTop = false;
         scroll.offset = 0.f;
         scroll.pending = false;
     }
@@ -3490,10 +3491,7 @@ void DiffState::ScrollToLine(DiffLinePosition position, Ctx* cx) {
         scrollItem = row;
         VirtualListScrollToItemDeferred(&listScroll, row,
                                         ScrollStrategy::Start);
-        if (stickyHeader && listScroll.viewport > 0.f) {
-            float clearance = pinnedBarHeight > 0.f ? pinnedBarHeight : 48.f;
-            listScroll.pendingInItem = -clearance;
-        }
+        lowerTop = true;
         if (cx) Notify(cx);
     }
 }
@@ -3501,6 +3499,7 @@ void DiffState::ScrollToLine(DiffLinePosition position, Ctx* cx) {
 void DiffState::ScrollToFile(Str path, Ctx* cx) {
     int file = FileIx(this, path);
     if (file < 0 || file >= len(headerRows)) return;
+    lowerTop = false;
     scrollItem = headerRows[file];
     VirtualListScrollToItemDeferred(&listScroll, scrollItem,
                                     ScrollStrategy::Start);
@@ -3534,6 +3533,94 @@ static int ScrollTop(const DiffState* self) {
 static const float* DiffRowHeights(const DiffState* state) {
     return len(state->rowHeights) == len(state->rows) ? state->rowHeights.els
                                                       : nullptr;
+}
+
+// A pending Start request is the place the next layout will land. Keyboard
+// scroll_by has to start from that place, as Rust's list already has it.
+static void DiffListLogicalTop(const DiffState* state, int* top, float* into) {
+    const VirtualListScrollHandle& scroll = state->listScroll;
+    int ix = 0;
+    float rest = 0.f;
+    if (scroll.pending && !scroll.pendingBottom &&
+        scroll.pendingStrategy == ScrollStrategy::Start) {
+        ix = scroll.pendingIx + scroll.pendingOffset;
+        rest = scroll.pendingInItem;
+    } else {
+        VirtualListLogicalFromPixel(DiffRowHeights(state), len(state->rows),
+                                    DiffRowPx(state), scroll.offset, &ix,
+                                    &rest);
+    }
+    if (top) *top = ix;
+    if (into) *into = rest;
+}
+
+static void DiffResolvePendingScroll(DiffState* state) {
+    VirtualListScrollHandle& scroll = state->listScroll;
+    if (!scroll.pending || scroll.viewport <= 0.f) return;
+    VirtualListHandleLayout(&scroll, DiffRowHeights(state), len(state->rows),
+                            DiffRowPx(state), scroll.viewport);
+}
+
+// Scrolls to an exact place, which the next frame leaves as it is.
+static void DiffScrollToItem(DiffState* state, int ix) {
+    state->lowerTop = false;
+    state->scrollItem = ix;
+    VirtualListScrollToItemDeferred(&state->listScroll, ix,
+                                    ScrollStrategy::Start);
+}
+
+// Lowers the line ScrollToLine put at the viewport top by the pinned header
+// bar's height. The rows above may not have been measured yet, so the line
+// keeps a negative offset, under which the list measures them.
+static void LowerRevealedTop(DiffState* state, bool pinned) {
+    if (!state->lowerTop) return;
+    state->lowerTop = false;
+    // The first frame lays out without a width, so its row heights are not
+    // the ones to settle on. This checkin drops the request; 72616eb7 keeps
+    // it until the list has a width.
+    if (state->selectionViewport.w <= 0.f) return;
+    float bar = state->pinnedBarHeight > 0.f ? state->pinnedBarHeight
+                                             : DiffRowPx(state) * 2.f;
+    int top = 0;
+    float into = 0.f;
+    DiffListLogicalTop(state, &top, &into);
+    // Past the last row the list is at its end, where it stays.
+    if (!pinned || top < 0 || top >= len(state->rows)) return;
+    // A layout change made the list keep its place as a share of the top
+    // row, which has none above it. This makes it a distance.
+    if (top < len(state->rowNeedsMeasure)) state->rowNeedsMeasure[top] = 1;
+    into -= bar;
+    VirtualListScrollToItemDeferred(&state->listScroll, top,
+                                    ScrollStrategy::Start);
+    state->listScroll.pendingInItem = into;
+    state->loweredTop = true;
+    state->loweredRow = top;
+    state->loweredInto = into;
+}
+
+// Fills the space LowerRevealedTop left above the line with the rows that
+// belong there, now that the list's layout has measured them. Returns
+// whether it did, which needs another frame.
+static bool SettleLoweredTop(DiffState* state) {
+    if (!state->loweredTop) return false;
+    state->loweredTop = false;
+    if (state->loweredInto >= 0.f) return false;
+    // VirtualListLogicalFromPixel never reports a negative into, and
+    // VirtualListHandleLayout clamps a negative pixel offset to the measured
+    // origin minus the clearance. Re-place from that measured origin.
+    const float* sizes = DiffRowHeights(state);
+    int count = len(state->rows);
+    float origin = sizes
+                       ? VirtualListItemOrigin(sizes, count, state->loweredRow)
+                       : (float)state->loweredRow * DiffRowPx(state);
+    float want = origin + state->loweredInto;
+    if (want < 0.f) want = 0.f;
+    float most = state->listScroll.contentSize - state->listScroll.viewport;
+    if (most < 0.f) most = 0.f;
+    if (want > most) want = most;
+    state->listScroll.pending = false;
+    state->listScroll.offset = want;
+    return true;
 }
 
 static bool DiffRowPosition(const DiffState* state, int index, DiffSide side,
@@ -3617,11 +3704,9 @@ static void MoveChange(DiffState* self, bool forward, Ctx* cx) {
         while (i < n && self->changeRows[i] < top) i++;
         target = i > 0 ? self->changeRows[i - 1] : self->changeRows[n - 1];
     }
-    self->scrollItem = target;
     // Top wouldn't move a row already on screen, and the search above starts
     // from the top row, so the key would stay on the same change.
-    VirtualListScrollToItemDeferred(&self->listScroll, target,
-                                    ScrollStrategy::Start);
+    DiffScrollToItem(self, target);
     if (cx) Notify(cx);
 }
 
@@ -3679,9 +3764,7 @@ void DiffState::ToggleFileCollapsed(int file, Ctx* cx) {
                                         &top, &into);
         }
         if (top > header || (top == header && into > 0.f)) {
-            scrollItem = header;
-            VirtualListScrollToItemDeferred(&listScroll, header,
-                                            ScrollStrategy::Start);
+            DiffScrollToItem(this, header);
         }
     }
     DiffEvent ev;
@@ -5515,6 +5598,8 @@ static void OnDiffScrollAction(DiffState* self, Ctx* cx, const ActionEvent* ev,
         if (action == DiffScrollAction::Last) {
             VirtualListScrollToBottomDeferred(&scroll);
         } else {
+            if (action == DiffScrollAction::First) self->lowerTop = false;
+            DiffResolvePendingScroll(self);
             float offset = scroll.offset;
             switch (action) {
                 case DiffScrollAction::Up:
@@ -5615,9 +5700,26 @@ static void OnDiffAction(DiffState* self, Ctx* cx, const ActionEvent* ev) {
         if (!all) {
             int row = ExpandDiffLine(self, cursor);
             if (row >= 0) {
+                int top = 0;
+                DiffListLogicalTop(self, &top, nullptr);
                 self->scrollItem = row;
                 VirtualListScrollToItemDeferred(&self->listScroll, row,
                                                 ScrollStrategy::Top);
+                // Rust reads the top after an immediate reveal. Keep the
+                // request pending and ask where that reveal would land.
+                int next = top;
+                if (self->listScroll.viewport > 0.f) {
+                    VirtualListScrollHandle resolved = self->listScroll;
+                    // Resolving the live handle would consume the request
+                    // the next rebuild still reads.
+                    VirtualListHandleLayout(&resolved, DiffRowHeights(self),
+                                            len(self->rows), DiffRowPx(self),
+                                            resolved.viewport);
+                    VirtualListLogicalFromPixel(
+                        DiffRowHeights(self), len(self->rows), DiffRowPx(self),
+                        resolved.offset, &next, nullptr);
+                }
+                self->lowerTop = self->lowerTop && next == top;
                 Notify(cx);
             }
         }
@@ -5930,6 +6032,9 @@ static void RecordDiffScrollRange(PaintCtx* paint, El* box, void* data) {
     if (len(state->rowHeights) && state->rowMeasureWidth != box->w) {
         AppInvalidate(paint->window);
     }
+    if (SettleLoweredTop(state)) {
+        AppInvalidate(paint->window);
+    }
     float max = std::max(0.f, box->contentW - box->w);
     state->horizontalScrollMax = max;
     if (state->horizontalScrollX > max) {
@@ -6117,6 +6222,11 @@ El* Diff::IntoEl() {
     if (PrepareDiffRowMeasurements(cx, this, st)) {
         list->Sizes(st->rowHeights.els)->MeasureRows(st->rowNeedsMeasure.els);
     }
+    bool pinHeaders = stickyHeader && headerVisible;
+    if (!LayoutInScratchPass()) {
+        st->stickyHeader = pinHeaders;
+        LowerRevealedTop(st, pinHeaders);
+    }
     El* rows = list->IntoEl();
     El* body = ScrollBounce::New(cx, StrL("diff-bounce"),
                                  VirtualListScrollbar(&st->listScroll), rows)
@@ -6125,8 +6235,6 @@ El* Diff::IntoEl() {
                    ->Flex1()
                    ->MinH(0)
                    ->H(kFill);
-    bool pinHeaders = stickyHeader && headerVisible;
-    if (!LayoutInScratchPass()) st->stickyHeader = pinHeaders;
     if (pinHeaders) {
         // A sibling of the scrolling rows stays aligned with the viewport.
         // The bounce wrapper still receives wheel input over the header.

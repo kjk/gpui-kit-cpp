@@ -16,10 +16,11 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `4f5c92c3f1a341ba7929f2a6afd0499746a2cf09`
-(2026-12-27, chart: Introduce `ScatterChart` (#5211)).
-ScatterChart places each datum by an x and a y. A further series is
-another y over the same x, and a NaN leaves that series without a point.
+Processed through `e855d17cbb5721be6f830500d16c062f66636ed7`
+(2026-12-27, diff: Reveal a line below an annotation that was not drawn yet (#5217)).
+`scroll_to_line` leaves the line at the top and the next frame lowers it
+by the pinned header, after the rows above have been measured. An exact
+scroll clears that request.
 The current update target is
 `a5cce8d405cc52b1e8e7327bb932a71c27daa719`.
 

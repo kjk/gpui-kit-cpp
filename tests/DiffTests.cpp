@@ -1713,6 +1713,186 @@ static void ARevealedLineLandsBelowThePinnedHeader() {
     TestAppFree(app);
 }
 
+// A tall note under line 149 and one of the usual kind under line 150.
+struct AnnotatedDiffHost {
+    Entity<DiffState> state;
+    bool loaded = false;
+    bool softWrap = false;
+    DiffAnnotation notes[2];
+
+    static El* Note(Ctx* cx, const DiffAnnotation* annotation, void*) {
+        float height = StrEq(annotation->Id(), StrL("tall")) ? 1500.f : 40.f;
+        return Div(cx->a)->H(height);
+    }
+
+    static El* Render(AnnotatedDiffHost* self, Ctx* cx) {
+        if (!self->loaded) {
+            self->state = EntityNew<DiffState>(cx->app);
+            DiffState* st = self->state.Get(cx);
+            st->Bind(cx->app, self->state);
+            StrBuilder patch;
+            patch.Append(StrL("--- a/long.txt\n+++ b/long.txt\n"));
+            patch.Append(StrL("@@ -1,300 +1,300 @@\n"));
+            for (int line = 0; line < 300; line++) {
+                patch.Append(fmt("-old %d\n+new %d\n", line, line));
+            }
+            Vec<DiffFile*> files;
+            DiffParseError error = {};
+            if (DiffFile::Parse(Str(patch.els, len(patch)), &files, &error)) {
+                st->SetFiles(files.els, len(files), cx);
+            }
+            self->notes[0] = DiffAnnotation::Line(
+                StrL("tall"), DiffLinePosition::New(StrL("long.txt"),
+                                                    DiffSide::Modified, 149));
+            self->notes[1] = DiffAnnotation::Line(
+                StrL("short"), DiffLinePosition::New(StrL("long.txt"),
+                                                     DiffSide::Modified, 150));
+            self->loaded = true;
+        }
+        return Div(cx->a)->W(400)->H(200)->Child(
+            Diff::New(cx, self->state)
+                ->SoftWrap(self->softWrap)
+                ->Annotations(self->notes, 2)
+                ->RenderAnnotation(&AnnotatedDiffHost::Note, self)
+                ->IntoEl()
+                ->SizeFull());
+    }
+};
+
+static void OpenAnnotatedDiff(App** appOut, Window** winOut,
+                              DiffState** stateOut,
+                              Entity<AnnotatedDiffHost>* viewOut) {
+    App* app = TestAppNew();
+    Init(app);
+    Entity<AnnotatedDiffHost> view = EntityNew<AnnotatedDiffHost>(app);
+    Window* win = TestWindowOpen(app, view, 400, 200);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    AnnotatedDiffHost* self = view.Get(app);
+    *appOut = app;
+    *winOut = win;
+    *stateOut = self ? self->state.Get(app) : nullptr;
+    *viewOut = view;
+}
+
+// Draws three frames, in each of which line 150 and its annotation are in
+// view, at one place clear of the pinned header.
+static void AssertLineStaysClear(Window* win, DiffState* state) {
+    float places[3] = {};
+    for (int i = 0; i < 3; i++) {
+        TestDraw(win);
+        Bounds run;
+        utassert(DiffRunBounds(win, DiffSide::Modified, 149, &run));
+        int row = state->ScrollItem();
+        float rowH = row >= 0 && row < len(state->rowHeights)
+                         ? state->rowHeights[row]
+                         : run.h;
+        utassert(rowH > 40.f);
+        utassert(run.y + rowH <= state->selectionViewport.Bottom() + 0.5f);
+        places[i] = run.y - state->selectionViewport.y;
+    }
+    utassert(state->pinnedBarHeight > 0.f);
+    utassert(places[0] >= state->pinnedBarHeight - 0.5f);
+    utassert(fabsf(places[1] - places[0]) < 1.f);
+    utassert(fabsf(places[2] - places[0]) < 1.f);
+}
+
+// diff/scroll_tests.rs
+// a_line_is_revealed_below_a_tall_annotation_not_drawn_yet.
+static void ALineIsRevealedBelowATallAnnotationNotDrawnYet() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    Entity<AnnotatedDiffHost> view;
+    OpenAnnotatedDiff(&app, &win, &state, &view);
+    state->ScrollToLine(
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150),
+        nullptr);
+    AssertLineStaysClear(win, state);
+    TestAppFree(app);
+}
+
+// diff/scroll_tests.rs
+// a_revealed_line_stays_clear_when_the_layout_changes_with_it.
+static void ARevealedLineStaysClearWhenTheLayoutChangesWithIt() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    Entity<AnnotatedDiffHost> view;
+    OpenAnnotatedDiff(&app, &win, &state, &view);
+    auto position =
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150);
+    for (bool softWrap : {false, true}) {
+        state->ScrollToLine(position, nullptr);
+        view.Get(app)->softWrap = softWrap;
+        AssertLineStaysClear(win, state);
+    }
+    TestAppFree(app);
+}
+
+// diff/scroll_tests.rs
+// a_revealed_line_stays_clear_when_the_rows_change_with_it.
+static void ARevealedLineStaysClearWhenTheRowsChangeWithIt() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    Entity<AnnotatedDiffHost> view;
+    OpenAnnotatedDiff(&app, &win, &state, &view);
+    auto position =
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150);
+    for (DiffMode mode : {DiffMode::Split, DiffMode::Unified}) {
+        state->ScrollToLine(position, nullptr);
+        state->SetMode(mode, nullptr);
+        AssertLineStaysClear(win, state);
+    }
+    TestAppFree(app);
+}
+
+// diff/scroll_tests.rs a_scroll_right_after_revealing_a_line_goes_on_from_it.
+static void AScrollRightAfterRevealingALineGoesOnFromIt() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    Entity<AnnotatedDiffHost> view;
+    OpenAnnotatedDiff(&app, &win, &state, &view);
+    auto position =
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150);
+    TestFocus(win, state->focus);
+    // The first reveal pins a header, whose measured height the next ones use.
+    state->ScrollToLine(position, nullptr);
+    for (int i = 0; i < 3; i++) TestDraw(win);
+    const char* keys[] = {"down", "up"};
+    const float distances[] = {24.f, -24.f};
+    for (int i = 0; i < 2; i++) {
+        state->ScrollToLine(position, nullptr);
+        for (int f = 0; f < 3; f++) TestDraw(win);
+        float revealed = state->listScroll.offset;
+        state->ScrollToLine(position, nullptr);
+        TestSimulateKeystrokes(win, keys[i]);
+        for (int f = 0; f < 3; f++) TestDraw(win);
+        float moved = state->listScroll.offset - revealed;
+        utassert(fabsf(moved - distances[i]) < 1.f);
+    }
+    TestAppFree(app);
+}
+
+// diff/scroll_tests.rs a_place_scrolled_to_after_a_line_is_exact.
+static void APlaceScrolledToAfterALineIsExact() {
+    App* app = nullptr;
+    Window* win = nullptr;
+    DiffState* state = nullptr;
+    Entity<AnnotatedDiffHost> view;
+    OpenAnnotatedDiff(&app, &win, &state, &view);
+    state->ScrollToLine(
+        DiffLinePosition::New(StrL("long.txt"), DiffSide::Modified, 150),
+        nullptr);
+    state->ScrollToFile(StrL("long.txt"), nullptr);
+    for (int i = 0; i < 3; i++) {
+        TestDraw(win);
+        utassert(TestNear(state->listScroll.offset, 0.f));
+    }
+    TestAppFree(app);
+}
+
 static const AccessibilityNode* DiffHeaderButton(Window* win, Str path,
                                                  bool expanded) {
     const TrArg name[] = {{"name", path}};
@@ -3965,6 +4145,11 @@ void TestDiff() {
     AWheelScrollEmitsScrolled();
     PinnedFileFollowsTheViewportTop();
     ARevealedLineLandsBelowThePinnedHeader();
+    ALineIsRevealedBelowATallAnnotationNotDrawnYet();
+    ARevealedLineStaysClearWhenTheLayoutChangesWithIt();
+    ARevealedLineStaysClearWhenTheRowsChangeWithIt();
+    AScrollRightAfterRevealingALineGoesOnFromIt();
+    APlaceScrolledToAfterALineIsExact();
     CollapsingTheScrolledFileShowsItsHeader();
     TheNextFilePushesThePinnedHeaderOut();
     SplitColumnsKeepTheirGuttersWhileCodeScrolls();
