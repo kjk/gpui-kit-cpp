@@ -16,12 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `5a91ae72c7754d983f2d444837093d1b61d0a281`
-(2026-12-28, menu: Give an app menu item the same state however its menu opens (#5242)).
-An app menu item is disabled from the focus the bar took, whether
-that menu opens directly or after moving from another. C++ asks in
-that focus without moving it, because the open menu already holds
-the keyboard.
+Processed through `ce8dc9013a292ad2a841442667e0b5b2864e9658`
+(2026-12-28, docs: Fix source links to files that have moved (#5244)).
+The website source-link fixes are documentation only; nothing in
+the port changes.
 The current update target is
 `eae3928698d937028e0381ecbd82964880ad108a`.
 
