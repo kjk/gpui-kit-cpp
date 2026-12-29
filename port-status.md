@@ -16,14 +16,12 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `22f7e12aca576f43003c23d794b5e6ff6b6c5c1d`
-(2026-12-29, dialog: Focus the primary button of a custom footer
-(#5299)). A custom footer now opens on its primary button, so Enter
-confirms instead of running the first control. Enter and Space on a
-button inside DialogClose or DialogAction run that wrapper, as a
-click does. The default OK and Cancel buttons keep their layer
-handles, so changing the OK variant still leaves focus on the same
-button.
+Processed through `e2fdf2a3097efba69e2535bec359e083b5b255a8`
+(2026-12-29, chart: Reuse the LineChart y scale and position
+samples by index (#5300)). LineChart already places each sample by
+its index and rebuilds the y scale from the current data on every
+paint, so duplicate labels stay separate and a height change uses
+the new plot height.
 The current update target is
 `66a90c06cde7e21e109f92ed2ffacf0f82731592`.
 

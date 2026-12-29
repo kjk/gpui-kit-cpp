@@ -2638,6 +2638,74 @@ static void NegativeHorizontalLabelsStayInsideTheChart() {
     utassert(bars[0].x >= 30.f + 2.f);
 }
 
+// line_chart.rs: prepaint_refreshes_the_y_scale_even_at_the_same_height.
+// The chart is rebuilt each frame here, so the y scale is taken from the
+// current data. A height change uses the new plot height.
+static void PrepaintRefreshesTheYScaleEvenAtTheSameHeight() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    float ys[3] = {1, 2, NAN};
+    El* line =
+        LineChart::New(&cx, ys, 3)->XAxis(false)->YPadding(0, 0)->IntoEl();
+    ScaleLinear y = ChartPointValueScale(*ChartOf(line), 50.f);
+    float at = -1;
+    utassert(y.Tick(2, &at) && at == 0.f);
+
+    ys[1] = 4;
+    line = LineChart::New(&cx, ys, 3)->XAxis(false)->YPadding(0, 0)->IntoEl();
+    y = ChartPointValueScale(*ChartOf(line), 50.f);
+    utassert(y.Tick(2, &at) && at == 25.f);
+    y = ChartPointValueScale(*ChartOf(line), 100.f);
+    utassert(y.Tick(2, &at) && at == 50.f);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
+// line_chart.rs: positions_keep_duplicate_labels_separate_without_reading_them.
+static void PositionsKeepDuplicateLabelsSeparateWithoutReadingThem() {
+    App app = {};
+    component::Init(&app);
+    Arena* a = ArenaNew();
+    Ctx cx = {};
+    cx.a = a;
+    cx.app = &app;
+    const float ys[3] = {1, 2, 3};
+    const char* labels[3] = {"same", "same", "same"};
+    El* line = LineChart::New(&cx, ys, 3)
+                   ->Labels(labels)
+                   ->PointCount(5)
+                   ->YDomain(0, 4)
+                   ->XAxis(false)
+                   ->YPadding(0, 0)
+                   ->IntoEl();
+    const ChartSeries* chart = ChartOf(line);
+    float range[2] = {};
+    ChartPointRange(0.f, 100.f, chart->n,
+                    ChartAxisPointCount(chart->pointCount, chart->n), range);
+    const float xs[3] = {0, 1, 2};
+    ScalePoint x = ScalePoint::New(xs, 3, range, 2);
+    float at = -1;
+    utassert(x.TickAt(2, &at) && at == 50.f);
+    utassert(x.NearestIndex(25.f) == 1);
+    utassert(!x.TickAt(3, &at));
+    ScaleLinear y = ChartPointValueScale(*chart, 50.f);
+    utassert(y.Tick(2, &at) && at == 25.f);
+
+    const float one[1] = {1};
+    El* single = LineChart::New(&cx, one, 1)->IntoEl();
+    ChartPointRange(0.f, 100.f, 1, ChartAxisPointCount(0, 1), range);
+    x = ScalePoint::New(xs, 1, range, 2);
+    utassert(x.TickAt(0, &at) && at == 50.f);
+    utassert(x.NearestIndex(99.f) == 0);
+    utassert(ChartOf(single)->n == 1);
+    AppGlobalClear(&app);
+    ArenaDelete(a);
+}
+
 // line_chart.rs: every_series_fits_the_scales.
 static void EverySeriesFitsTheScales() {
     App app = {};
@@ -3335,6 +3403,8 @@ void TestChart() {
     NegativeHorizontalLabelsStayInsideTheChart();
     ALabelInAStackIsReadableOnATranslucentFill();
     AnEmptyBandCanStillShowCustomContent();
+    PrepaintRefreshesTheYScaleEvenAtTheSameHeight();
+    PositionsKeepDuplicateLabelsSeparateWithoutReadingThem();
     EverySeriesFitsTheScales();
     LineSettingsBelongToTheSeriesBeforeThem();
     ASeriesWithoutAValueHasNoPoint();

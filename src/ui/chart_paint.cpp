@@ -1753,6 +1753,8 @@ static void DrawChart(PaintCtx* ctx, El* e, void* data) {
     if (pointChart && !pointY.Tick(0.f, &probe)) {
         return;
     }
+    // Positions follow the sample index. Duplicate labels stay separate,
+    // and the labels themselves are read only when they are drawn.
     auto Xat = [&](int i) -> float {
         if (n <= 1) {
             return x + pointRange[1] * 0.5f;
