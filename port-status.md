@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `e1d221e74d36d8089daa4da48c41893caa0d9968`
-(2026-12-28, shell: Add `ShellRuntime::set_heap_limit` (#5267)).
-A host can now cap a shell runtime's JavaScript heap. The default is still
-no limit.
+Processed through `98ca5f7f96e6a4017db4b6386a3e3e6be1086da2`
+(2026-12-28, docs: Show how to open a fixed-size window at an exact content size (#5268)).
+The Window guide now opens a fixed-size window 42px larger and measures as
+a correction. This tree has no copy of that guide.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 
