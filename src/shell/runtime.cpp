@@ -13200,6 +13200,12 @@ void ShellRuntime::SetEditorFiles(bool enabled) {
     if (impl) impl->editorFiles = enabled;
 }
 
+void ShellRuntime::SetHeapLimit(int64_t limit) {
+    if (!impl || !impl->jsRuntime) return;
+    // To QuickJS, zero is no limit.
+    JS_SetMemoryLimit(impl->jsRuntime, limit > 0 ? (size_t)limit : 0);
+}
+
 void ShellRuntime::Release() {
     if (--refs == 0) delete this;
 }
@@ -13552,6 +13558,26 @@ Str ShellRuntime::RenderToSpec(Arena* into, ViewObject* object, Window* window,
     Str result = snapshot->DebugTree(into);
     delete snapshot;
     return result;
+}
+
+bool ShellRuntime::DeleteGlobal(Str name) {
+    if (!impl || !impl->context || !name) return false;
+    JSValue global = JS_GetGlobalObject(impl->context);
+    if (JS_IsException(global)) {
+        JS_FreeValue(impl->context, global);
+        return false;
+    }
+    JSAtom atom = JS_NewAtomLen(impl->context, name.s, (size_t)len(name));
+    bool ok = atom != JS_ATOM_NULL &&
+              JS_DeleteProperty(impl->context, global, atom, 0) >= 0;
+    if (JS_HasException(impl->context)) {
+        JSValue ignored = JS_GetException(impl->context);
+        JS_FreeValue(impl->context, ignored);
+        ok = false;
+    }
+    JS_FreeAtom(impl->context, atom);
+    JS_FreeValue(impl->context, global);
+    return ok;
 }
 
 bool ShellRuntime::Eval(Str source, Str name, ShellError* error) {

@@ -199,7 +199,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
    */
   export const DiffState: { (patch: string, mode?: "unified" | "split"): DiffState; new: (patch: string, mode?: "unified" | "split") => DiffState };
   /**
-   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
+   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows; what a page loads itself is not checked, so show only pages you trust. The page posts text to the script with `window.ipc.postMessage(text)`.
    */
   export interface WebViewState { readonly __gpuiComponentState: unique symbol;
     load_url(url: string): void;
@@ -215,7 +215,7 @@ static const char kComponentModule0[] = R"GPUI_DTS(declare module "gpui-componen
     release(): boolean }
   /**
 )GPUI_DTS";
-static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows. The page posts text to the script with `window.ipc.postMessage(text)`.
+static const char kComponentModule1[] = R"GPUI_DTS(   * A retained native web page loaded from an http or https URL. The application needs the network grant `fetch` would need to GET each page it shows; what a page loads itself is not checked, so show only pages you trust. The page posts text to the script with `window.ipc.postMessage(text)`.
    */
   export const WebViewState: { (url: string): WebViewState; new: (url: string) => WebViewState };
   /**
@@ -5462,7 +5462,7 @@ static const char kComponentModule19[] = R"GPUI_DTS(    appearance(appearance: b
    */
   export type WebViewElement = Omit<NativeElement, "on_message" | "on_load" | "disabled" | "selected" | "on_click" | "role" | "transition" | "spring" | "loop" | "frames" | "spin"> & {
     /**
-     * Receives the text a page sends with `window.ipc.postMessage(text)`.
+     * Receives the text a page sends with `window.ipc.postMessage(text)`. Check it before acting on it.
      */
     on_message(listener: (message: string, cx: Context) => void): WebViewElement;
     /**

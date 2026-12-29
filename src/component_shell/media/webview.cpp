@@ -599,7 +599,8 @@ static constexpr shell::StateDescriptor kState = {
     kStateArgs,
     "A retained native web page loaded from an http or https URL. The "
     "application needs the network grant `fetch` would need to GET each page "
-    "it shows. The page posts text to the script with "
+    "it shows; what a page loads itself is not checked, so show only pages "
+    "you trust. The page posts text to the script with "
     "`window.ipc.postMessage(text)`.",
     &NewWebViewState,
     kStateMethods,
@@ -615,7 +616,8 @@ static constexpr ArgumentDescriptor kLoadArgs[] = {
     {"listener", SchemaCallback("(url: string, cx: Context) => void")}};
 static constexpr MethodDescriptor kMethods[] = {
     {"on_message", kMessageArgs,
-     "Receives the text a page sends with `window.ipc.postMessage(text)`.",
+     "Receives the text a page sends with `window.ipc.postMessage(text)`. "
+     "Check it before acting on it.",
      &RecordMessage},
     {"on_load", kLoadArgs,
      "Receives the URL of each document that finishes loading, whether the "

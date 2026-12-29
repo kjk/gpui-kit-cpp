@@ -7242,6 +7242,67 @@ static void ShellSetsNoHeapCeiling() {
     AppGlobalClear(&app);
 }
 
+// Script that keeps `count` strings of a kibibyte or more.
+static bool KeepKibibytes(ShellRuntime* runtime, int count, ShellError* error) {
+    TempStr source =
+        fmt("globalThis.kept = []; "
+            "for (let i = 0; i < %d; i++) kept.push(i + '-'.repeat(1024)); "
+            "kept.length",
+            count);
+    return runtime->Eval(source, StrL("<heap>"), error);
+}
+
+static void AHeapLimitStopsTheScriptAndNotTheRuntime() {
+    App app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr);
+    if (runtime) {
+        runtime->SetHeapLimit(32 << 20);
+        utassert(!KeepKibibytes(runtime, 64 << 10, &error));
+        utassert(
+            StrContains(error.message, StrL("The script ran out of memory")) &&
+            StrContains(error.message, StrL("32 MiB")));
+        // What the failed script kept is still in the heap until it is let go.
+        ShellErrorClear(&error);
+        utassert(runtime->DeleteGlobal(StrL("kept")));
+        utassert(KeepKibibytes(runtime, 1 << 10, &error));
+        Arena* arena = ArenaNew();
+        Str kept = runtime->ConsolePrintable(arena, StrL("kept.length"),
+                                             StrL("<heap>"), &error);
+        utassert(StrEq(kept, StrL("1024")));
+        ArenaDelete(arena);
+        runtime->Release();
+    }
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
+static void AHeapLimitCanBeLiftedFromAHostFunction() {
+    App app;
+    ShellError error = {};
+    ShellRuntime* runtime = ShellRuntime::New(&app, &error);
+    utassert(runtime != nullptr);
+    if (runtime) {
+        runtime->SetHeapLimit(32 << 20);
+        utassert(!KeepKibibytes(runtime, 64 << 10, &error));
+        // C++ has no runtime lock, so the host can lift the limit while the
+        // failed script's heap is still held, as Rust does from a host
+        // function.
+        runtime->SetHeapLimit(0);
+        ShellErrorClear(&error);
+        utassert(KeepKibibytes(runtime, 64 << 10, &error));
+        Arena* arena = ArenaNew();
+        Str kept = runtime->ConsolePrintable(arena, StrL("kept.length"),
+                                             StrL("<heap>"), &error);
+        utassert(StrEq(kept, StrL("65536")));
+        ArenaDelete(arena);
+        runtime->Release();
+    }
+    ShellErrorClear(&error);
+    AppGlobalClear(&app);
+}
+
 static void ShellExplainsRunningOutOfMemory() {
     JSRuntime* rt = JS_NewRuntime();
     JSContext* ctx = rt ? JS_NewContext(rt) : nullptr;
@@ -8228,6 +8289,8 @@ void TestShellCore() {
     LoggingAnErrorSaysWhatWentWrongAndWhere();
     ShellLongTypeErrorStaysWhole();
     ShellSetsNoHeapCeiling();
+    AHeapLimitStopsTheScriptAndNotTheRuntime();
+    AHeapLimitCanBeLiftedFromAHostFunction();
     ShellExplainsRunningOutOfMemory();
     ShellOpenPathIsConfinedToTheReadGrant();
     ShellProcessCarriesSplitUtf8AndLines();

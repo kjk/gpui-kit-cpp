@@ -16,10 +16,10 @@ work left is mostly depth.
 
 ## Upstream revision
 
-Processed through `96d70c589b8e85854975b539ed0c158cb08fff9b`
-(2026-12-28, shell: Refuse to bundle links that leave the application (#5265)).
-`gpui-shell bundle` now copies what a link inside the application points at
-and refuses a link that leaves it.
+Processed through `e1d221e74d36d8089daa4da48c41893caa0d9968`
+(2026-12-28, shell: Add `ShellRuntime::set_heap_limit` (#5267)).
+A host can now cap a shell runtime's JavaScript heap. The default is still
+no limit.
 The current update target is
 `e2fdf2a3097efba69e2535bec359e083b5b255a8`.
 

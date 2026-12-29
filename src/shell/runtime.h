@@ -59,6 +59,12 @@ class ShellRuntime {
     // be signed or read-only.
     void SetEditorFiles(bool enabled);
 
+    // Limits the runtime's JavaScript heap to `limit` bytes; 0, the default,
+    // leaves it unlimited. Everything script allocates counts, including the
+    // modules of earlier loads. A script that would pass the limit gets an
+    // out-of-memory error, and the runtime stays usable.
+    void SetHeapLimit(int64_t limit);
+
     // Loads an application's JavaScript entry without exposing engine
     // values: quickjs/mod.rs `load_application`, the host-facing load.
     // Resolution, declaration refresh, module generations, capabilities and
@@ -118,6 +124,9 @@ class ShellRuntime {
 
     bool Eval(Str source, Str name = StrL("<eval>"),
               ShellError* error = nullptr);
+    // Drops a global without compiling a script. After the heap hits its
+    // limit, compiling even `delete globalThis.kept` can fail.
+    bool DeleteGlobal(Str name);
     // host.rs Printable: how console renders the value of an expression.
     Str ConsolePrintable(Arena* arena, Str source, Str name = StrL("<eval>"),
                          ShellError* error = nullptr);
