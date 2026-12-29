@@ -3273,8 +3273,9 @@ static void UpdateCursor(Window* win, float x, float y) {
         wantImage = cursorHit->cursorImage;
     } else if (TextPointerOverText(&win->paint, x, y,
                                    under ? under->paintLayer : 0)) {
-        // Over the glyphs only. The blank past a short line keeps the arrow
-        // until a drag that is selecting text.
+        // Over the text. A flow fragment includes inline code's padding and
+        // the full line; the blank past a short line keeps the arrow until a
+        // drag that is selecting text.
         want = CursorKind::IBeam;
     }
     WindowApplyCursor(win, want, wantImage);

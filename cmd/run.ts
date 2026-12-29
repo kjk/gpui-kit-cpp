@@ -532,9 +532,9 @@ function findDebugger(want: "any" | DebuggerKind, plat: Platform, exe: string, a
 /** Spec we port: crates/base, crates/component, crates/story, crates/webview, crates/shell, crates/component-shell, examples. */
 export const gpuiComponent = {
   repo: "https://github.com/longbridge/gpui-kit",
-  sha: "418ca9386eed10fc33e1d2bf778fb987180366b5",
+  sha: "4f3c56b6d6d3fe3c5540815805339af69a19190b",
   date: "2026-12-28",
-  subject: "tree: Release a tree and the view its rows use (#5258)",
+  subject: "text: Keep the text cursor over inline code's padding and its whole line (#5261)",
   crates: {
     "gpui-kit": "1.2.0",
     "gpui-base": "1.2.0",

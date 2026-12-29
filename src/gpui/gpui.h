@@ -2882,6 +2882,9 @@ struct ElLifecycle {
     bool inlineTextGroup = false;
     bool inlineImageGroup = false;
     bool inlineCodeBox = false;
+    // A word, code span or object of an inline flow. The I-beam uses that
+    // fragment's share of the line, padding and full line height included.
+    bool inlineFlowFragment = false;
     const Bounds* inlineSelectionRow = nullptr;
     // A word of an inline flow, or a group whose last word, ends in spaces,
     // which hang past the end of the line as in a browser: before layout
@@ -4273,6 +4276,9 @@ struct TextHit {
     Bounds bounds = {};
     // A one-line inline fragment can hit above or below its glyph box.
     Bounds selectionBounds = {};
+    // Where the text cursor shows for an inline-flow fragment: its share of
+    // the line, inline code's padding included. Empty outside a flow.
+    Bounds cursorBounds = {};
     Bounds contentMask = {};
     Str text;
     float font = 14;
@@ -8315,7 +8321,8 @@ int TextHitOffsetAt(PaintCtx* ctx, float x, float y, bool nearest);
 // The same, confined to one selection scope (-1 for any), and reporting the
 // scope the point landed in. `minLayer` skips runs painted on a stacking
 // layer below it, so a popup does not inherit the I-beam of the page.
-// The pointer is over a selectable run's glyphs, not the padding around them.
+// The pointer is over a selectable run. A paragraph without a flow uses the
+// glyphs; an inline-flow fragment uses its share of the line, padding included.
 bool TextPointerOverText(PaintCtx* ctx, float x, float y, int minLayer);
 int TextHitOffsetIn(PaintCtx* ctx, float x, float y, bool nearest, int scope,
                     int* outScope, int minLayer = 0,

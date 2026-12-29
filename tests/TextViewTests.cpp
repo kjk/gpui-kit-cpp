@@ -13384,6 +13384,111 @@ static void ATextViewMayReplaceTheHoverCursor() {
     TestAppFree(app);
 }
 
+struct InlineCodeCursorProbe {
+    Str source;
+    bool clipped = false;
+
+    static El* Render(InlineCodeCursorProbe* self, Ctx* cx) {
+        auto* text = gpui::TextView::New(cx, self->source)->Selectable(true);
+        El* box = Div(cx->a)->W(600)->Child(text->IntoEl());
+        if (self->clipped) box->H(30)->ClipX()->ClipY();
+        return box;
+    }
+};
+
+static Str InlineCodeCursorWords(int times) {
+    Arena* a = GetTempArena();
+    StrBuilder words(a);
+    for (int i = 0; i < times; i++) {
+        words.Append(StrL("some words then `code` and `more code` after it, "));
+    }
+    return StrDup(words.TakeStr());
+}
+
+// inline.rs the_text_cursor_has_no_gaps_around_inline_code.
+// C++ has no ROWS hitbox recorder; the I-beam areas are the flow fragments'
+// cursorBounds, which is what TextPointerOverText tests.
+static void TheTextCursorHasNoGapsAroundInlineCode() {
+    App* app = TestAppNew();
+    auto view = EntityNew<InlineCodeCursorProbe>(app);
+    view.Get(app)->source = InlineCodeCursorWords(6);
+    Window* win = TestWindowOpen(app, view, 600, 400, 1);
+    Bounds rows[512];
+    int n = 0;
+    for (const TextHit& hit : win->paint.texts) {
+        if (hit.cursorBounds.w <= 0 || hit.cursorBounds.h <= 0) continue;
+        utassert(n < 512);
+        if (n < 512) rows[n++] = hit.cursorBounds;
+    }
+    utassert(n > 1);
+    int lineStart[64];
+    int lineCount = 0;
+    lineStart[0] = 0;
+    for (int i = 1; i < n; i++) {
+        if (rows[i].x + 0.01f < rows[i - 1].x) {
+            utassert(lineCount + 1 < 64);
+            lineStart[++lineCount] = i;
+        }
+    }
+    lineStart[++lineCount] = n;
+    utassert(lineCount > 1);
+    auto nearly = [](float a, float b) {
+        return a - b < 0.01f && b - a < 0.01f;
+    };
+    for (int line = 0; line < lineCount; line++) {
+        for (int i = lineStart[line]; i + 1 < lineStart[line + 1]; i++) {
+            utassert(nearly(rows[i].Right(), rows[i + 1].x));
+        }
+    }
+    for (int line = 0; line + 1 < lineCount; line++) {
+        float below = rows[lineStart[line + 1]].y;
+        for (int i = lineStart[line]; i < lineStart[line + 1]; i++) {
+            utassert(nearly(rows[i].Bottom(), below));
+        }
+    }
+    // Moving along a line with inline code, and onto the code's padding,
+    // keeps the I-beam. The blank past the last line keeps the arrow.
+    const TextHit* code = nullptr;
+    for (const TextHit& hit : win->paint.texts) {
+        if (StrEq(hit.text, StrL("code"))) {
+            code = &hit;
+            break;
+        }
+    }
+    utassert(code && code->cursorBounds.w > code->bounds.w);
+    Point onPad = {code->cursorBounds.x + 1.f, code->cursorBounds.CenterY()};
+    TestSimulateMouseMove(win, onPad);
+    utassert(win->cursor == CursorKind::IBeam);
+    Point past = {rows[n - 1].Right() + 40.f, rows[n - 1].CenterY()};
+    TestSimulateMouseMove(win, past);
+    utassert(win->cursor == CursorKind::Arrow);
+    StrFree(view.Get(app)->source);
+    TestAppFree(app);
+}
+
+// inline.rs the_text_cursor_skips_clipped_lines_with_inline_code.
+static void TheTextCursorSkipsClippedLinesWithInlineCode() {
+    App* app = TestAppNew();
+    auto view = EntityNew<InlineCodeCursorProbe>(app);
+    view.Get(app)->source = InlineCodeCursorWords(20);
+    view.Get(app)->clipped = true;
+    Window* win = TestWindowOpen(app, view, 600, 200, 1);
+    int visible = 0;
+    for (const TextHit& hit : win->paint.texts) {
+        if (hit.cursorBounds.w <= 0 || hit.cursorBounds.h <= 0) continue;
+        Bounds row = BoundsIntersect(hit.cursorBounds, hit.contentMask);
+        if (row.w <= 0 || row.h <= 0) continue;
+        visible++;
+        utassert(row.w > 0 && row.h > 0);
+        utassert(row.y < 30.f);
+    }
+    utassert(visible > 0);
+    TestSimulateMouseMove(win, {20.f, 80.f});
+    utassert(win->cursor == CursorKind::Arrow);
+    StrFree(view.Get(app)->source);
+    TestAppFree(app);
+}
+
 static void TestTextStateWindow() {
     ANewRangeCopiesBeforeItsFirstSelectionPaint();
     AnEstablishedRangeExtendsAndRetractsWithoutPaint();
@@ -13406,6 +13511,8 @@ static void TestTextStateWindow() {
     TripleClickSelectsTheLineBetweenHardBreaks();
     TheTextCursorShowsOverTheTextOnly();
     ATextViewMayReplaceTheHoverCursor();
+    TheTextCursorHasNoGapsAroundInlineCode();
+    TheTextCursorSkipsClippedLinesWithInlineCode();
     PushStrFadesOnlyTheAppendedText();
     OvertakenParsePreservesTheRemainingChunksFade();
     OvertakenParsePreservesARemainingBlocksFade();

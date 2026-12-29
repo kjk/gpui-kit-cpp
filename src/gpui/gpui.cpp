@@ -8362,6 +8362,20 @@ static TextHit ElTextHit(PaintCtx* ctx, const El* e, int docOff) {
         float bottom = std::max(th.bounds.Bottom(), row.Bottom());
         th.selectionBounds = {th.bounds.x, top, th.bounds.w, bottom - top};
     }
+    // inline.rs cursor_bounds: the fragment's share of the line, padding
+    // and full line height included. A paragraph without a flow leaves this
+    // empty and the I-beam stays on the glyphs.
+    if (e->lifecycle && e->lifecycle->inlineFlowFragment) {
+        Bounds box = e->Bounds();
+        if (e->lifecycle->inlineSelectionRow) {
+            const Bounds& row = *e->lifecycle->inlineSelectionRow;
+            float top = std::min(box.y, row.y);
+            float bottom = std::max(box.Bottom(), row.Bottom());
+            box.y = top;
+            box.h = bottom - top;
+        }
+        th.cursorBounds = box;
+    }
     if (TextFontRangesShape(ElTextFontRanges(e))) th.highlightedElement = e;
     th.docOff = docOff;
     th.owner = e->selectionOwner;
@@ -10163,6 +10177,12 @@ bool TextPointerOverText(PaintCtx* ctx, float x, float y, int minLayer) {
         const TextHit& h = ctx->texts[i];
         if (h.paintLayer < minLayer || !h.text.s || len(h.text) <= 0) continue;
         if (h.contentMask.w > 0 && !h.contentMask.Contains(at)) continue;
+        // An inline-flow fragment puts the I-beam on its share of the line,
+        // which covers inline code's padding and the taller line around it.
+        if (h.cursorBounds.w > 0 && h.cursorBounds.h > 0) {
+            if (h.cursorBounds.Contains(at)) return true;
+            continue;
+        }
         if (!h.bounds.Contains(at)) continue;
         TextLayout* layout =
             h.highlightedElement

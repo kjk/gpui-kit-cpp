@@ -7006,6 +7006,7 @@ struct InlineFlowRowStyle {
     bool shareProse = false;
     bool hasCode = false;
     bool hasImages = false;
+    bool selectable = false;
     float scriptBodyFont = 0;
     float imageBodyLineHeight = 0;
 };
@@ -7121,6 +7122,14 @@ static void SetInlineFlowSelectionRows(PaintCtx* ctx, El* row, bool byY) {
     }
 }
 
+static void MarkInlineFlowFragments(El* e) {
+    for (El* c = e->first; c; c = c->next) {
+        if (!c->lifecycle) c->lifecycle = ArenaNew<ElLifecycle>(e->arena);
+        c->lifecycle->inlineFlowFragment = true;
+        if (c->first) MarkInlineFlowFragments(c);
+    }
+}
+
 static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     auto* style = static_cast<InlineFlowRowStyle*>(data);
     if (style->imageBodyLineHeight > 0)
@@ -7130,7 +7139,13 @@ static void InlineFlowRowPrepaint(PaintCtx* ctx, El* row, void* data) {
     if (style->hasCode) AlignInlineCodeRow(ctx, row, nullptr);
     if (style->scriptBodyFont > 0)
         PositionInlineScripts(ctx, row, style->scriptBodyFont);
-    if (style->hasImages) SetInlineFlowSelectionRows(ctx, row, style->bidi);
+    if (style->selectable) {
+        MarkInlineFlowFragments(row);
+        // Every selectable flow line, not only one with an image: inline
+        // code makes the line taller than the words beside it, and the
+        // I-beam covers that whole line.
+        SetInlineFlowSelectionRows(ctx, row, style->bidi);
+    }
 }
 
 El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
@@ -7350,6 +7365,7 @@ El* TextView::Inline(MdNode* n, float font, Rgba color, int weight,
         rowStyle->bidi = hasRtl && !hasObject ? (bidi == 2 ? 2 : 1) : 0;
         rowStyle->shareProse = hasObject;
         rowStyle->hasImages = hasImages && selectable;
+        rowStyle->selectable = selectable;
         if (hasImages) {
             row->style.align = FlexAlign::Baseline;
         }
