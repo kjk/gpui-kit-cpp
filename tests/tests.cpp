@@ -130,6 +130,7 @@ int GpuiMain(int argc, char** argv) {
     TestInputGroup();
     TestSearchMatcher();
     TestFoldMap();
+    TestFunc();
     TestTextWrapper();
     TestUnicodeLinebreak();
     TestList();

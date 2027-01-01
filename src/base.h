@@ -368,7 +368,6 @@ constexpr double ClampD(double x, double lo, double hi) {
 }
 
 struct Func0 {
-    // Even sentinel: Func1 steals bit 0 of userData.
     static constexpr uintptr_t kFuncNoArg = ~(uintptr_t)1;
 
     void* fn = nullptr;
@@ -408,44 +407,43 @@ inline Func0 MkFunc0Void(void (*fn)()) {
 
 template <typename T>
 struct Func1 {
-    static constexpr uintptr_t kDropsArgBit = 1;
     static constexpr uintptr_t kFuncNoArg = Func0::kFuncNoArg;
 
     void* fn = nullptr;
     uintptr_t userData = 0;
+    // Made from a Func0: fn doesn't take the argument. Not a bit of userData,
+    // which can be an OS handle, and those can be odd (HWNDs under PocketNT).
+    bool dropsArg = false;
 
     Func1() = default;
     Func1(const Func0& that) { // NOLINT
         this->fn = that.fn;
-        this->SetData(that.userData, true);
+        this->userData = that.userData;
+        this->dropsArg = true;
     }
 
-    void SetData(uintptr_t d, bool dropsArg) {
-        userData = d | (dropsArg ? kDropsArgBit : 0);
-    }
     bool IsValid() const { return fn != nullptr; }
     void Call(T arg) const {
         if (!fn) {
             return;
         }
-        uintptr_t d = userData & ~kDropsArgBit;
-        if (userData & kDropsArgBit) {
-            if (d == kFuncNoArg) {
+        if (dropsArg) {
+            if (userData == kFuncNoArg) {
                 auto func = (void (*)())fn;
                 func();
             } else {
                 auto func = (void (*)(uintptr_t))fn;
-                func(d);
+                func(userData);
             }
             return;
         }
-        if (d == kFuncNoArg) {
+        if (userData == kFuncNoArg) {
             auto func = (void (*)(T))fn;
             func(arg);
             return;
         }
         auto func = (void (*)(uintptr_t, T))fn;
-        func(d, arg);
+        func(userData, arg);
     }
 };
 
@@ -453,7 +451,7 @@ template <typename T1, typename T2>
 Func1<T2> MkFunc1(void (*fn)(T1*, T2), T1* d) {
     auto res = Func1<T2>{};
     res.fn = (void*)fn;
-    res.SetData((uintptr_t)d, false);
+    res.userData = (uintptr_t)d;
     return res;
 }
 
@@ -461,7 +459,7 @@ template <typename T2>
 Func1<T2> MkFunc1Void(void (*fn)(T2)) {
     auto res = Func1<T2>{};
     res.fn = (void*)fn;
-    res.SetData(Func1<T2>::kFuncNoArg, false);
+    res.userData = Func1<T2>::kFuncNoArg;
     return res;
 }
 

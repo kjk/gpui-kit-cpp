@@ -145,6 +145,7 @@ void TestInputState();
 void TestInputGroup();
 void TestSearchMatcher();
 void TestFoldMap();
+void TestFunc();
 void TestTextWrapper();
 void TestUnicodeLinebreak();
 void TestList();
