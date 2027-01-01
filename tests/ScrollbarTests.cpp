@@ -1594,6 +1594,9 @@ static void AScrollTheApplicationMakesAfterATakenWheelStaysHidden();
 static void WheelScrollsTwoAreasTakeInOneFrameRevealBothScrollbars();
 static void AWheelScrollInOneWindowKeepsTheScrollbarOfAnotherHidden();
 static void ASidewaysScrollAMaskTakesRevealsTheScrollbar();
+static void AWheelScrollsAnOccluderAndWhatIsInside();
+static void WheelPixelsAt(Window* win, Point at, Point delta, bool draw,
+                          bool precise = true);
 
 void TestScrollbar() {
     OnlyThePrimaryButtonDragsOrJumps();
@@ -1645,12 +1648,74 @@ void TestScrollbar() {
     WheelScrollsTwoAreasTakeInOneFrameRevealBothScrollbars();
     AWheelScrollInOneWindowKeepsTheScrollbarOfAnotherHidden();
     ASidewaysScrollAMaskTakesRevealsTheScrollbar();
+    AWheelScrollsAnOccluderAndWhatIsInside();
+}
+
+// A panel over a scrolled page that keeps the mouse to itself. The scroller
+// is the panel, or a plain box inside it that records no hit of its own.
+struct OccludingPanel {
+    float pageY = 0;
+    float panelY = 0;
+    bool inside = false;
+
+    static void OnPage(OccludingPanel* self, Ctx* cx, const ScrollEvent* ev) {
+        self->pageY = ev->offsetY;
+        Notify(cx);
+    }
+    static void OnPanel(OccludingPanel* self, Ctx* cx, const ScrollEvent* ev) {
+        self->panelY = ev->offsetY;
+        Notify(cx);
+    }
+    static El* Render(OccludingPanel* self, Ctx* cx) {
+        Arena* a = cx->a;
+        El* page = Div(a)
+                       ->W(200)
+                       ->H(200)
+                       ->ScrollId(9305)
+                       ->ScrollY(self->pageY)
+                       ->OnScroll(Listen(cx, &OccludingPanel::OnPage))
+                       ->Child(Div(a)->W(200)->H(600)->Shrink0());
+        El* scroller = Div(a)
+                           ->W(100)
+                           ->H(100)
+                           ->ScrollId(9306)
+                           ->ScrollY(self->panelY)
+                           ->OnScroll(Listen(cx, &OccludingPanel::OnPanel))
+                           ->Child(Div(a)->W(100)->H(400)->Shrink0());
+        El* panel =
+            self->inside ? Div(a)->W(100)->H(100)->Child(scroller) : scroller;
+        return Div(a)->W(200)->H(200)->Child(page)->Child(
+            panel->Absolute()->Left(0)->Top(0)->StopMouseDown());
+    }
+};
+
+// Not a port: an occluder keeps the wheel from what is under it, not from
+// itself or its content.
+static void AWheelScrollsAnOccluderAndWhatIsInside() {
+    for (bool inside : {false, true}) {
+        App* app = TestAppNew();
+        component::Init(app);
+        auto view = EntityNew<OccludingPanel>(app);
+        view.Get(app)->inside = inside;
+        Window* win = TestWindowOpen(app, view, 200, 200, 1);
+        TestDraw(win);
+        WheelPixelsAt(win, Point{50, 50}, Point{0, -40}, true);
+        utassert(view.Get(app)->panelY == 40);
+        // At its end the panel still does not pass the wheel to the page.
+        WheelPixelsAt(win, Point{50, 50}, Point{0, -4000}, true);
+        WheelPixelsAt(win, Point{50, 50}, Point{0, -40}, true);
+        utassert(view.Get(app)->panelY == 300);
+        utassert(view.Get(app)->pageY == 0);
+        WheelPixelsAt(win, Point{150, 150}, Point{0, -40}, true);
+        utassert(view.Get(app)->pageY == 40);
+        TestAppFree(app);
+    }
 }
 
 // scrollbar.rs: a line wheel is already pixels by the time a test window
 // sees it. Negative y scrolls down, and the offset here grows that way.
 static void WheelPixelsAt(Window* win, Point at, Point delta, bool draw,
-                          bool precise = true) {
+                          bool precise) {
     PlatformInput in = InputScrollWheel(at.x, at.y, delta.x, delta.y, precise,
                                         {}, TouchPhase::Moved);
     if (draw) {

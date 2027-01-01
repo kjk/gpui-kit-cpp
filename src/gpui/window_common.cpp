@@ -4413,18 +4413,19 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         VecReset(chain);
     }
     // An occluder ends the hit chain, the way gpui's occlude() does. A wheel
-    // on it does not reach a scroller painted underneath.
-    {
-        int leaf = HitLeafAt(win->paint, in.x, in.y, true);
-        if (leaf >= 0 && win->paint.hits[leaf].stopMouseDown &&
-            win->paint.hits[leaf].parent < 0) {
-            AppInvalidate(win);
-            return;
-        }
+    // on it does not reach a scroller painted underneath, only the occluder
+    // itself and what is inside it.
+    int occluder = HitLeafAt(win->paint, in.x, in.y, true);
+    if (occluder >= 0 && (!win->paint.hits[occluder].stopMouseDown ||
+                          win->paint.hits[occluder].parent >= 0)) {
+        occluder = -1;
     }
     // The field under the pointer scrolls before generic scroll boxes.
     // A single-line field passes a mostly vertical wheel through.
     InputState* field = InputAtPosition(&win->paint, in.x, in.y);
+    if (occluder >= 0 && win->paint.hits[occluder].input != field) {
+        field = nullptr;
+    }
     if (field) {
         Point delta =
             WheelPixels(in, field->inputBounds.w, field->inputBounds.h);
@@ -4465,6 +4466,10 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
     for (int i = len(win->paint.scrolls) - 1; i >= 0; i--) {
         ScrollRect& s = win->paint.scrolls[i];
         if (!s.onScroll.IsValid() || !s.bounds.Contains({in.x, in.y})) {
+            continue;
+        }
+        if (occluder >= 0 &&
+            !HitDescendsFrom(win->paint, s.ownerHit, occluder)) {
             continue;
         }
         // ScrollableMask::vertical_wheel. A plain wheel has no horizontal
@@ -4626,7 +4631,7 @@ static void DispatchScrollWheel(Window* win, const ScrollWheelEvent& in) {
         wheel.TookPacket();
         return;
     }
-    if (win->onScrollWheel.IsValid()) {
+    if (occluder < 0 && win->onScrollWheel.IsValid()) {
         ListenerCall(win->app, win, win->onScrollWheel, &in);
     }
     AppInvalidate(win);

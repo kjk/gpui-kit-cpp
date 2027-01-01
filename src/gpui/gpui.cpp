@@ -8929,6 +8929,7 @@ static void PaintElNodeInner(PaintCtx* ctx, El* e, bool skipOverlay) {
             sr.virtualListScrollKey = e->lifecycle->virtualListScrollKey;
         }
         sr.maskHit = e->scrollMaskAxes ? ctx->hitParent : -1;
+        sr.ownerHit = ctx->hitParent;
         sr.onScroll = e->onScroll;
         sr.input = e->input;
         scrollSlot = len(ctx->scrolls);

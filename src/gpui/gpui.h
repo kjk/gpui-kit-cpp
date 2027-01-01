@@ -4185,6 +4185,9 @@ struct ScrollRect {
     // not below this node occludes the mask, so wheel input must not reach the
     // scroller underneath it.
     int maskHit = -1;
+    // The hit-chain node of the box itself, or of the nearest one around it.
+    // A wheel on an occluding hit reaches only the scrollers below that hit.
+    int ownerHit = -1;
     // Hits at this index and after were painted above the bar. An occluding
     // hit among them keeps the press and the hover; content under the bar
     // does not. -1 until the bar has been painted.
